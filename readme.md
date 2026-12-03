@@ -5,7 +5,7 @@ Skills for Claude Code that make it work on a repository like a careful contribu
 ## Install
 
 ```
-/plugin marketplace add ero-qt/ero-skills
+/plugin marketplace add ero-qt/skills.loter.dev
 /plugin install repo-writing@ero-qt-skills
 /plugin install code-comments@ero-qt-skills
 /plugin install terse-replies@ero-qt-skills
@@ -27,4 +27,4 @@ Each skill is its own plugin, so you can pick the ones you want. `work-ethic` ne
 
 ## License
 
-[0BSD](LICENSE)
+[0BSD](license.md)
