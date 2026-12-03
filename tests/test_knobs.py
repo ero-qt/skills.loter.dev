@@ -33,6 +33,7 @@ PHRASES = [
     ("narrate milestones", "narrate", "milestones"),
     ("worktrees parallel", "worktrees", "parallel"),
     ("cleanup auto", "cleanup", "auto"),
+    ("trailers off", "trailers", "off"),
     ("review-model opus low", "review-model", "opus low"),
     ("plan-model haiku", "plan-model", "haiku"),
     ("impl-model sonnet high", "impl-model", "sonnet high"),

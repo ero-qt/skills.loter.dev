@@ -1,6 +1,6 @@
 // Runs on PreToolUse before Bash or PowerShell runs a `git commit` and denies the commit when:
 // - the same command stages files, since the checks read the index before the command runs,
-// - the message has a trailer,
+// - the message has a trailer that the trailers knob blocks,
 // - the prose check finds a hard rule broken in the staged lines or the message,
 // - a staged path is one that must never be staged,
 // - at loop strict, source changed without a doc change and the ledger doesn't have a reason for that.
@@ -27,7 +27,17 @@ const PREFIX_WORDS = ['!', '{', 'command', 'do', 'elif', 'else', 'exec', 'if', '
 const PROSE_CHECK = path.join(__dirname, '..', '..', 'repo-writing', 'scripts', 'prose_check.py');
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 const STAGING_SUBCOMMANDS = ['add', 'mv', 'rm', 'stage'];
-const TRAILER = /^\s*(co-authored-by|signed-off-by):|generated with \[?claude|\u{1F916}/imu;
+// The trailers knob picks the lines a commit message can't have.
+const TRAILERS = {
+    on: {
+        pattern: /^\s*signed-off-by:|generated with \[?claude|\u{1F916}/imu,
+        lines: 'a Signed-off-by or generated-with line',
+    },
+    off: {
+        pattern: /^\s*(co-authored-by|signed-off-by):|generated with \[?claude|\u{1F916}/imu,
+        lines: 'a Co-Authored-By, Signed-off-by or generated-with line',
+    },
+};
 
 const CHANGELOG = /^(changelog|changes|history)(\.(md|markdown|rst|txt))?$/i;
 const DOC = /\.(md|markdown|rst|adoc)$|^docs?\//i;
@@ -397,11 +407,12 @@ function check(event) {
             + 'below read an index that is about to change. Stage by path first, then commit in its own command.'));
     }
 
+    const knobs = readKnobs({ dataDir, cwd: dir });
+    const trailers = TRAILERS[knobs.trailers];
     // The whole command only counts when the message flag has a value the parser can't read, like `-m $msg`.
     const unread = commit.hasMessage && !message.trim();
-    const trailer = commit.signoff || TRAILER.test(message) || (unread && TRAILER.test(command));
-    if (trailer) {
-        findings.push(hard('trailer', 'the commit message has a Co-Authored-By, Signed-off-by or generated-with line'));
+    if (commit.signoff || trailers.pattern.test(message) || (unread && trailers.pattern.test(command))) {
+        findings.push(hard('trailer', `the commit message has ${trailers.lines}`));
     }
 
     // A ledger reason keeps someone else's text in staged files, like a license. The message is always new text.
@@ -413,8 +424,9 @@ function check(event) {
         findings.push({ rule: 'prose check', kind: keep ? 'soft' : 'hard', detail: line, hint });
     }
 
+    // The trailer check above covers the trailer lines of the message, so the trailer rule of the prose check is left out.
     const messageProse = message.trim() ? proseCheck(dir, ['--text', message], 'message') : [];
-    for (const line of trailer ? messageProse.filter((item) => !/: hard: trailer:/.test(item)) : messageProse) {
+    for (const line of messageProse.filter((item) => !/: hard: trailer:/.test(item))) {
         findings.push(hard('prose check', line));
     }
 
@@ -424,7 +436,6 @@ function check(event) {
         findings.push(hard('never-stage', name));
     }
 
-    const knobs = readKnobs({ dataDir, cwd: dir });
     const source = staged.filter((name) => !DOC.test(name) && !CHANGELOG.test(path.posix.basename(name))
         && !TEST.test(name) && !CI.test(name) && !NO_DOCS.test(name));
     const docStaged = staged.some((name) => DOC.test(name) || CHANGELOG.test(path.posix.basename(name)));

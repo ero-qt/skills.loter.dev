@@ -22,7 +22,8 @@ GIT_ENV = {
     "GIT_COMMITTER_EMAIL": "test@example.com",
 }
 
-TRAILER = "Co-Authored-By: Someone <someone@example.com>"
+CO_AUTHOR = "Co-Authored-By: Someone <someone@example.com>"
+TRAILER = "Generated with [Claude Code](https://claude.com/claude-code)"
 DASH = "—"
 
 
@@ -128,6 +129,31 @@ class CommitGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(self.guard(command))
 
+    # A co-author line goes through, because the trailers knob is on by default.
+    def test_co_author_line_passes_by_default(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for command in [f'git commit -m "Add parser" -m "{CO_AUTHOR}"',
+                        f"git commit -F - <<'EOF'\nAdd parser\n\n{CO_AUTHOR}\nEOF"]:
+            with self.subTest(command=command):
+                self.assertIsNone(self.guard(command))
+
+    def test_co_author_line_is_denied_with_trailers_off(self):
+        self.set_knobs(trailers="off")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_denied(self.guard(f'git commit -m "Add parser" -m "{CO_AUTHOR}"'), "trailer", "Co-Authored-By")
+
+    # The deny text only lists the lines that the knob still blocks.
+    def test_generated_with_and_robot_lines_are_denied_with_trailers_on(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for line in [TRAILER, "\U0001F916 made by a tool"]:
+            with self.subTest(line=line):
+                output = self.guard(f'git commit -m "Add parser" -m "{CO_AUTHOR}" -m "{line}"')
+                self.assert_denied(output, "trailer", "Signed-off-by")
+                self.assertNotIn("Co-Authored-By", output["permissionDecisionReason"])
+
     def test_trailer_is_reported_once(self):
         self.stage("parser.py", "x = 1\n")
 
@@ -141,6 +167,14 @@ class CommitGuard(unittest.TestCase):
 
         for command in ['git commit -s -m "Add parser"', 'git commit --signoff -m "Add parser"',
                         'git commit -sm "Add parser"']:
+            with self.subTest(command=command):
+                self.assert_denied(self.guard(command), "trailer")
+
+    def test_signoff_with_a_co_author_line_is_denied(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for command in [f'git commit -s -m "Add parser" -m "{CO_AUTHOR}"',
+                        f'git commit -m "Add parser" -m "{CO_AUTHOR}" -m "Signed-off-by: Someone <someone@example.com>"']:
             with self.subTest(command=command):
                 self.assert_denied(self.guard(command), "trailer")
 

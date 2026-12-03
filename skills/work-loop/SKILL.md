@@ -39,7 +39,7 @@ The `loop` knob adds or drops stages. [references/stages.md](references/stages.m
 
 ## Knobs
 
-The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loop/knobs.json`, like `{"loop": "strict", "issues": "never"}`. Read it in the state check. Write a knob there unless the work-ethic hook did. A knob that isn't set uses its default.
+The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loop/knobs.json`, like `{"loop": "strict", "issues": "never"}`. Read it in the state check. Write a knob there unless the work-ethic hook did.
 
 | Knob | Values | Default | What it changes |
 |---|---|---|---|
@@ -51,6 +51,7 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 | `review-model`, `plan-model`, `impl-model` | a model and an effort | the session model | The model of each kind of agent, always passed by name |
 | `worktrees` | `off`, `parallel` | `off` | `parallel` puts independent work in its own worktree while a long run goes on |
 | `cleanup` | `ask`, `auto` | `ask` | Whether you ask before you delete a merged branch, locally and on the fork |
+| `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines |
 
 ## The order
 
@@ -114,7 +115,7 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 
 ## 6. Commit loop
 
-Work the whole change out end to end, then stage and present exactly one commit at a time. Every size runs these steps. Only a trivial commit, or a small one at `loop: light`, skips step 1. [references/stages.md](references/stages.md) lists the stages a size adds, like a review agent.
+Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit, or a small one at `loop: light`, skips step 1. [references/stages.md](references/stages.md) lists the stages a size adds, like a review agent.
 
 1. Write one failing test, in its own tool call. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first. Run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails.
 2. Write the least code that passes it, in a separate tool call. The test and the code go into the same commit.
@@ -157,7 +158,7 @@ Run it before every PR, also at `autonomy: auto`. Skip it only when the user tel
 
 - Draft with repo-writing and show it the way repo-writing §10 shows every draft: label line, title in inline code, body in a 4-backtick fence. `Approve?`
 - On approve, run it once: `gh pr create --repo <owner/repo> --head <user>:<branch> --base <base> --title "..." --body-file -` with the body on stdin. A stacked PR gets `--base` set to the branch it depends on.
-- Before every push, check for trailers: `git log --format=%B <base>..HEAD | grep -ci co-authored-by` must print `0`.
+- At `trailers: off`, `git log --format=%B <base>..HEAD | grep -ci co-authored-by` must print `0` before a push.
 - Report: the PR link and what it does, a table of the commits, the state, then `Next: say done when merged.`
 
 ## 9. After
