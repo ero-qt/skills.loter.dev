@@ -54,7 +54,7 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 
 ## The order
 
-```
+```text
 state check -> read-back with size and level -> Go? -> research -> (issue draft -> Approve?)+ -> create issue
   -> branch -> prior art -> plan -> Go?
   -> ( failing test -> code -> narrow tests, CI's format and lint -> end-to-end run
@@ -125,7 +125,7 @@ Work the whole change out end to end, then stage and present exactly one commit 
 7. Stage by explicit path. Run `git status --short` first and read it. Never `git add -A` or `git commit -a`. Every staged hunk must match the commit subject. An untracked file never rides along in an unrelated commit.
 8. Present in this shape and end the turn. The gate fits in 12 lines, with all checks on 1 line and the subject right above `Approve?`. Add up to 3 points the user has to decide. Leave it staged for the user's editor.
 
-````
+````text
 **<what the commit does, one line>** (<size>, <loop level>)
 [file.rs](path/file.rs), [other.rs](path/other.rs): <what changed>
 Checks: `<test command>` <last line>, end to end <what it showed>, prose 0 hard, changelog <added or why none>

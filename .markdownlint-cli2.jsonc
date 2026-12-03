@@ -1,0 +1,11 @@
+{
+  "config": {
+    // the rules every draft gets, from the repo-writing skill
+    "extends": "skills/repo-writing/.markdownlint.jsonc",
+    // it reads a heading like `## C#` as a closed heading
+    "MD020": false,
+    // work-loop goes on with a numbered list after a code block at the left margin
+    "MD029": false
+  },
+  "ignores": ["evals/**/results/**"]
+}

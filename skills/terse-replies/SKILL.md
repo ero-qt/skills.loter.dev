@@ -25,7 +25,7 @@ Level sticks until changed. Every level: answer first, State / Next close (Propo
 
 Same answer, each level:
 
-```
+```text
 lite:  3/120 tests fail, all in `src/parser_tests.rs`. `parse_header` returns `None` when a header ends in a space.
 full:  3/120 fail, all `src/parser_tests.rs`. `parse_header` returns `None` on trailing space.
 ultra: 3/120 fail, `src/parser_tests.rs:41:9`. trailing space → `parse_header` = `None`.
@@ -53,19 +53,19 @@ ultra: 3/120 fail, `src/parser_tests.rs:41:9`. trailing space → `parse_header`
 - Plain words. Jargon or internal name: few words of meaning first time, or skip.
 - One topic per reply. Side issue: one line at end, own question.
 
-```
+```text
 bad:  I've gone ahead and run the full test suite, and it looks like everything passes, so the
       commit is ready for you to review whenever you get a chance.
 good: Tests pass, 301/301. Commit staged.
 ```
 
-```
+```text
 bad:  Cause: my change makes `parse_header` return `None` for headers with a trailing space.
       I traced this in the code but haven't tested a fix yet.
 good: Cause: `parse_header` returns `None` on trailing space. Traced, fix untested.
 ```
 
-```
+```text
 bad:  3 of 120 tests fail — all in the parser tests.
 good: 3/120 fail, all `src/parser_tests.rs`.
 ```
@@ -81,7 +81,7 @@ good: 3/120 fail, all `src/parser_tests.rs`.
    - few words on what command does.
 4. **Close**, only when work is pending or next step exists. Pure answer, explanation, `terse status`: no close.
 
-   ```
+   ```text
    State: <done, n/m>. <risk>
    Next: <one step>
    Proposal: <recommended option>
@@ -105,7 +105,7 @@ Any draft for repo (issue, PR, comment, review reply, README part): one way only
 - Last line after draft: `Approve?`. Nothing posted before yes.
 - Decision still open that draft depends on: question tool first, no draft yet. Draft follows answer. One gate per reply.
 
-`````
+`````text
 PR, owner/repo
 `Add terse-replies skill`
 
@@ -166,7 +166,7 @@ example
 
 ## Examples
 
-```
+```text
 bad:  You'll want to re-request the review, which you should be able to do from the PR page.
 good: Re-request needs your click, API blocked.
       1. Open https://github.com/owner/repo/pull/195
@@ -176,7 +176,7 @@ good: Re-request needs your click, API blocked.
       Next: re-review.
 ```
 
-```
+```text
 bad:  Uh oh, it looks like there might be an issue with authentication that's preventing...
 good: `gh` signed out: `The token in keyring is invalid`.
       1. `gh auth refresh -h github.com`, browser opens
