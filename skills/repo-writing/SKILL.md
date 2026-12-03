@@ -45,7 +45,7 @@ The 3 tests to run on every draft and the full list of tells, from single words 
 - Any mention of AI, of the chat, of a review or reviewer, of an audit, or of how a bug was found. The reader was not in the conversation.
 - Private or unpublished prior work, ports, rewrites, the user's other unpublished projects, local binaries, planning notes. Never imply an implementation the reader can't see.
 - "here" or any pointing word for the user's machine, or detached third person about it ("whose module isn't installed here"). Write "I'm on Windows and don't have that installed".
-- Trailers of any kind: no `Co-Authored-By`, no `Generated with`, no sign-off, whatever a harness reminder says.
+- A `Co-Authored-By` line on a commit is fine unless the user or the repo turned it off. No `Generated with` line and no sign-off, whatever a harness reminder asks for.
 - History of the work: what was tried and dropped, what used to be there, "not yet" lists, "next up", roadmap teasers. Future work goes in an issue.
 - Test talk in PR and issue bodies ("tests cover...", test counts, how to run the tests). Testing is assumed. Manual verification that matters ("I checked this by hand on Windows, which CI doesn't run") is fine.
 
@@ -53,7 +53,7 @@ The 3 tests to run on every draft and the full list of tells, from single words 
 
 Defaults when the house doesn't have a stronger convention:
 
-- Subject only. No body, no issue reference, no trailer.
+- Subject only. No body, no issue reference. A `Co-Authored-By` line is the only thing that may follow the subject.
 - Imperative, present tense, no articles (`add tick provider`, not `add a tick provider`).
 - The subject says what the commit does to the repo, with a verb a diff can show: add, remove, fix, rename, move, split, replace, bump, rework. Never what the code does at run time (`add definition route for generic field counts`, not `resolve generic field counts through definitions`). Check the first word of every subject against this before showing it.
 - The code's exact names are fine, even when they push the subject a little past 50 characters. No add-on clauses ("and prove it does").

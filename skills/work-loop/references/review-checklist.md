@@ -56,4 +56,4 @@ The reviewer works through every item against the full diff and returns a verdic
 ## Prose
 
 - Tells in comments, doc comments, test names, commit subjects and the PR draft, per repo-writing and code-comments. Run `python <skills>/repo-writing/scripts/prose_check.py` on the drafts and `--staged` on the diff.
-- No trailers, no AI mention, no chat context, no private prior art in anything that lands on the repo.
+- No trailer the `trailers` knob blocks, no AI mention, no chat context, no private prior art in anything that lands on the repo.

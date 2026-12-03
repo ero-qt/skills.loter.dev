@@ -125,7 +125,7 @@ The Check column lists the rules of `scripts/prose_check.py` and the Vale rules 
 | Exclamation on a claim | Emphasis a person doesn't use for a fact. A greeting like "Hey!" is fine. | "This makes it much faster!" | "This makes it about 2 times faster." | `exclamation mark` |
 | Dash or semicolon stand-in | Models use these far more than people do. | `the scan — which ...`, `the scan; it ...`, `the scan -- it` | 2 sentences, or a plain clause | `em or en dash`, `double hyphen used as a dash`, `spaced hyphen used as a dash`, `semicolon in prose` |
 | Markup decoration | Headings and bold far beyond what a short body needs. | "- **Performance:** ...", "## Big Heading In Title Case", `*` bullets | plain bullets with `-`, `###` at most in a PR or issue, sentence case | `bold label bullet`, `Title Case heading`, `heading bigger than h3`, `MD004` and `MD036` of markdownlint |
-| Tool leftovers | Trailers, curly quotes and stray bytes come from tools, not people. | `Co-Authored-By: ...`, curly quotes, a NUL byte | delete them | `trailer`, `curly quote`, `NUL byte in a text file` |
+| Tool leftovers | Trailers, curly quotes and stray bytes come from tools, not people. | `Generated with ...`, curly quotes, a NUL byte | delete them | `trailer`, `curly quote`, `NUL byte in a text file` |
 
 ## Review replies
 

@@ -43,6 +43,7 @@ const KNOBS = {
     'impl-model': { default: SESSION_MODEL },
     worktrees: { values: ['off', 'parallel'], default: 'off' },
     cleanup: { values: ['ask', 'auto'], default: 'ask' },
+    trailers: { values: ['on', 'off'], default: 'on' },
 };
 const ALWAYS_SHOWN = ['terse', 'loop', 'autonomy'];
 const RELOAD_ORDER = ['terse-replies', 'repo-writing', 'code-comments', 'work-loop'];
