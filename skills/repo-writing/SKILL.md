@@ -1,11 +1,13 @@
 ---
 name: repo-writing
-description: "Use before drafting anything that lands on a repository or outlives the chat: commit messages, PR and issue titles and bodies, review replies, issue comments, READMEs, docs, changelogs, release notes. Researches the repo's house style and templates first, then writes as the user speaking (first person, warm, plain, 4th-grade words, full natural sentences), with the banned phrasings swept out and a prose check run before showing. Not for code comments (code-comments) or chat replies (terse-replies)."
+description: "Use before drafting anything that lands on a repository or outlives the chat: commit messages, PR and issue titles and bodies, review replies, issue comments, READMEs, docs, changelogs, release notes. Researches the repo's house style and templates first, then writes as the user speaking (plain words, natural full sentences), with the banned phrasings swept out and a prose check run before showing. Not for code comments (code-comments) or chat replies (terse-replies)."
 ---
 
 # Repo writing
 
-Everything here is written as the user would write it on GitHub: a normal person typing a little fast who wants to get the point across. First person, warm, casual, plain. Words a 4th grader reads. Full natural sentences.
+Everything here is written as the user would write it on GitHub: a normal person typing a little fast who wants to get the point across. Plain words that anyone understands on the first read, in full natural sentences. The tone is natural and factual, with little anthropomorphizing. It doesn't come as a row of short sentences, and it doesn't build up to a point through a long list either.
+
+Every rule in this skill is a default. What the user says comes first, then what the repo already does. The rules under "Never on a repository" only give way to what the user says.
 
 Chat replies follow terse-replies, which also uses the tells in this skill at every level and offers a `lite` level that is this voice in chat. Repo text is always full sentences: no cut-off sentences, because a short sentence on GitHub reads as emphasis, like it is trying to make a profound point. Never carry the chat register into repo text.
 
@@ -24,7 +26,7 @@ Before the first draft of any kind, look at what the repo already does and match
 
 - Write as the user: "I built all of these against Node 22", "If you've got a Mac, `npm test -- --mac` would be good to try". "we" is fine. Contractions are fine.
 - Say who did what: "We drop zip's default features", not "the defaults are dropped".
-- Say what happens first, then "because" and the reason: "The parser stops at `\r` because it treats it as a line ending." Never the definition-first shape ("`\r` is a line ending, and the parser stops there"), never inverted or fronted clauses.
+- Say what happens first. Add "because" and the reason when the reader would ask for it: "The parser stops at `\r` because it treats it as a line ending." A reason on every item of a list is a reason nobody asked for. Never the definition-first shape ("`\r` is a line ending, and the parser stops there"), never inverted or fronted clauses.
 - Join related facts the way a person would: "...but the importer doesn't find any images on Linux and the exporter doesn't start at all." Not a row of short punchy sentences. Negate with "doesn't" and "isn't", not "has no".
 - Vary the sentence shapes. Repeating one pattern (claim, comma, "and", second claim) is the clearest tell there is. Let the lengths come out uneven and don't polish toward a rhythm. Bullets in one list may share a shape, since parallel items read that way.
 - Use the verb you'd say out loud. When the same verb comes out 4 times, read those sentences again one by one and pick the verb each one needs. Don't swap the word everywhere, because that only moves the tell.
@@ -129,6 +131,6 @@ Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder th
 2. Run the 3 tests from the top of [references/tells.md](references/tells.md): read the draft aloud, cover each sentence to see if anything is lost, and ask whether each sentence would be here if this were the only thing done today. Also look for a pronoun with no noun in its sentence, a verb with no written object and a run of sentences with the same shape. Rewrite each one as a whole sentence.
 3. Show it in chat one way, every time. A commit subject goes in inline code alone. Everything else gets a label line with what it is and where it goes ("PR body, owner/repo"), the title on its own line in inline code when the draft has one, then the body inside a 4-backtick fence. The fence keeps the body copyable and lets 3-backtick code blocks sit inside it.
 
-When the user corrects a draft, fix only what was criticized and apply the same fix everywhere the pattern occurs. Edit this skill or [references/tells.md](references/tells.md) in the same pass.
+When the user corrects a draft, fix what was criticized. Then read the rest for the same pattern and rewrite each of those sentences by itself, never with a search and replace. Edit this skill or [references/tells.md](references/tells.md) in the same pass.
 
 Approved examples of each kind are in [references/examples.md](references/examples.md).
