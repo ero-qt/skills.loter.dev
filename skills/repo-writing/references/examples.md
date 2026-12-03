@@ -25,66 +25,110 @@ Files saved as plain "CSV" import fine, since Excel only adds the BOM for the UT
 Opening the file with `utf-8-sig` would strip the BOM before the header check runs, and it reads files without a BOM the same as before.
 ````
 
-## Bug fix PR
+## PR bodies
 
-Title: `Fix CSV import for files with a byte order mark (#41)`
+The reviewer knows from the title what the PR does, so the body only has what the diff doesn't show. Each of these has a different build.
 
-```markdown
-Closes #41.
+A reason and a doubt:
 
-The reader now opens files with `utf-8-sig`, so a byte order mark at the start of the file no longer ends up in the first header. Files without one read the same as before.
-
-The first commit moves the header check into its own function and doesn't change anything.
-
-An export from Excel 16.80 imports with this.
-```
-
-## Feature PR with an example
-
-Title: `Let callers pass their own column map (#30)`
-
-````markdown
-Part of #30.
-
-`import_csv` can now take a column map, so a caller with unusual headers doesn't have to rename them first. The map goes from the file's header to the field name, and any header that isn't in it keeps the default lookup.
-
-```python
-rows = import_csv("export.csv", columns={"E-Mail": "email", "Full Name": "name"})
-```
-
-- An unknown field name in the map raises `ValueError` before the file is read.
-- The map is checked case-insensitively, the same way the default lookup is.
-
----
-
-Depends on #44.
-````
-
-## Small PR
-
-Title: `Let callers build a reader from an open file (#30)`
+Title: `Retry uploads on HTTP 503 (#58)`
 
 ```markdown
-Part of #30.
+Closes #58.
 
-Adds `Reader.from_file(file, columns)`, so a caller that already opened the file can skip the path handling and still use every parser. Nothing checks the file's encoding. This is the same shape as `Writer.from_file`.
+The storage host answers 503 for a few seconds during its nightly restart and the sync job died on the first one. Retries 3 times, 2, 4 and 8 seconds apart. Not sure 3 is enough, I've only seen restarts up to 10 seconds and I don't have logs from before March.
+```
+
+1 line:
+
+Title: `Read the config from XDG_CONFIG_HOME on Linux (#71)`
+
+```markdown
+Closes #71. Still falls back to `~/.config` when it isn't set.
+```
+
+Pasted results:
+
+Title: `Stream rows instead of loading the whole sheet`
+
+```markdown
+Big sheets ran the 2 GB runner out of memory. Reads 1000 rows at a time now.
+
+`bench/read.py` on my laptop, median of 3 runs:
+
+| File | Rows | Time before | Time after | Memory before | Memory after |
+|---|---|---|---|---|---|
+| `small.xlsx` | 2,000 | 0.4 s | 0.4 s | 38 MB | 31 MB |
+| `orders.xlsx` | 180,000 | 21 s | 17 s | 1.9 GB | 64 MB |
+| `export.xlsx` | 1,100,000 | out of memory | 104 s | n/a | 70 MB |
+```
+
+Separate changes:
+
+Title: `Tidy up the release workflow`
+
+```markdown
+- pin the actions to commit hashes
+- drop the macOS 12 runner, GitHub retired it
+- upload the checksum file next to the binaries
+- run the publish job only on tags
+```
+
+Subject left out:
+
+Title: `Move the CLI into its own crate`
+
+```markdown
+Moving it out so the library builds without `clap`. Only file moves and the new `Cargo.toml`, so `git diff -M` shows it cleanly.
 
 ---
 
 Depends on #45.
 ```
 
-## Setup PR
+A refactor, without a word about what it's good for:
+
+Title: `Split the exporters out of cli.py`
 
 ```markdown
-Sets up the repository's base files ahead of any code:
-
-- editor configuration, line ending policy, and ignores,
-- `0BSD` license,
-- a minimal `readme.md` to grow with the library.
+Only moves and the new imports. First commit is the bare `git mv`.
 ```
 
-A one-purpose PR can be one line: `License, readme, and build settings.`
+## Composed and typed
+
+The same content both ways: first as a paragraph out of a paper, then as the person who did the work would type it.
+
+Composed:
+
+```markdown
+Adds a `--since` option to the `log` command, which allows users to limit the output to recent entries. The option accepts both absolute dates and relative durations, making it flexible for a variety of workflows.
+```
+
+Typed:
+
+```markdown
+Closes #90.
+
+Takes a date or a duration like `2d`, parsed the same way git parses `--since`. Haven't decided if `--until` should come with it.
+```
+
+Composed:
+
+```markdown
+Loads plugins lazily, which significantly improves startup performance. Cold start went from 1.8 s to 0.6 s, warm start went from 0.9 s to 0.3 s, and memory use dropped from 210 MB to 140 MB. All tests pass and CI is green.
+```
+
+Typed:
+
+```markdown
+Plugins load on first use now.
+
+| | Before | After |
+|---|---|---|
+| Cold start | 1.8 s | 0.6 s |
+| Warm start | 0.9 s | 0.3 s |
+| Memory | 210 MB | 140 MB |
+```
 
 ## Commit subjects
 
@@ -96,6 +140,34 @@ The repo's casing and prefixes win. Some repos write subjects lowercase, some ca
 - `Add repository scaffolding`
 - `Adjust readme`
 - `fix(import): strip byte order mark`
+
+## Changelog entries
+
+`Client.connect` is in the last release, so its rename gets the label.
+
+```markdown
+## [Unreleased]
+
+### Added
+
+- Added `--json` to `status`.
+
+### Changed
+
+- Made `sync` skip files that start with a dot.
+- **Breaking:** Renamed `Client.connect` to `Client.open`.
+
+### Fixed
+
+- Fixed `init` writing the config to the wrong folder on Windows.
+```
+
+## Issue titles
+
+- Bug: `` `sync` deletes files that start with a dot ``
+- Bug: `Exit code is 0 when the upload fails`
+- Request: `` `status` can print JSON ``
+- Request: `` `init` asks before overwriting an existing config ``
 
 ## Review replies
 

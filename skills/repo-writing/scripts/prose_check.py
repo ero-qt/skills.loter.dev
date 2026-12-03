@@ -307,8 +307,6 @@ def check_paragraphs(where, lines, findings, report=None):
         # A run of sentences with the same skeleton gets 1 finding, not 1 for each sentence after the 2nd.
         in_run = False
         for index, (number, sentence) in enumerate(found):
-            if index and counts[index] <= 4 and counts[index - 1] >= 12 and "``" not in sentence:
-                add([number], "dramatic short sentence", sentence)
             if counts[index] >= 28 and len(REASONS.findall(sentence)) >= 2:
                 add([number], "decision packed into 1 sentence", sentence)
             if sum(1 for _ in HEDGES.finditer(sentence)) >= 2:

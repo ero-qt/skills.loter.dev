@@ -237,7 +237,7 @@ class Explain(unittest.TestCase):
         module = load_script()
         rules = [rule for rule, _ in module.HARD + module.CHECK + module.MARKDOWN + module.COMMENT_ONLY]
         rules += ["Tells." + os.path.basename(path)[:-4] for path in glob.glob(os.path.join(RULES, "*.yml"))]
-        rules += ["NUL byte in a text file", "long table cell", "dramatic short sentence", "decision packed into 1 sentence",
+        rules += ["NUL byte in a text file", "long table cell", "decision packed into 1 sentence",
                   "hedge stack", "same skeleton in a row", "closing restatement", "flat sentence length",
                   "same verb in many sentences"]
         for rule in rules:
@@ -246,13 +246,9 @@ class Explain(unittest.TestCase):
 
 
 class ParagraphChecks(unittest.TestCase):
-    def test_short_sentence_after_a_long_one_is_flagged(self):
-        text = "The importer reads every image in the folder and writes a thumbnail for each one on Linux. It stops.\n"
-        self.assertIn("dramatic short sentence", run_file(text)[1])
-
-    def test_short_sentence_with_code_passes(self):
-        text = "The importer reads every image in the folder and writes a thumbnail for each one on Linux. Run `make`.\n"
-        self.assertNotIn("dramatic short sentence", run_file(text)[1])
+    def test_short_sentence_after_a_long_one_passes(self):
+        text = "The importer reads every image in the folder and writes a thumbnail for every file on Linux. It stops.\n"
+        self.assertIn("0 hard, 0 to check", run_file(text)[1])
 
     def test_decision_in_one_breath_is_flagged(self):
         text = ("Reads now format their message lazily, because failed reads are common in the scan loop and "
@@ -336,9 +332,9 @@ class ParagraphChecks(unittest.TestCase):
 
     def test_sentences_in_a_list_or_table_are_not_joined(self):
         text = ("- The parser reads the header first and checks the magic bytes in it.\n"
-                "- Stops.\n\n"
-                "| a | b |\n|---|---|\n| The parser reads the header and checks the magic bytes in it. | It stops. |\n")
-        self.assertNotIn("dramatic short sentence", run_file(text)[1])
+                "- This keeps it fast.\n\n"
+                "| a | b |\n|---|---|\n| The parser reads the header and checks the magic bytes in it. | This keeps it fast. |\n")
+        self.assertNotIn("closing restatement", run_file(text)[1])
 
     def test_skill_and_tells_files_skip_the_paragraph_checks(self):
         text = "The build caches the restore step. This keeps the build fast.\n"
