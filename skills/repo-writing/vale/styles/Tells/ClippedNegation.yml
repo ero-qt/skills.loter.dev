@@ -1,0 +1,10 @@
+extends: existence
+message: "Negate with 'doesn't': 'doesn't need any setup'."
+level: suggestion
+ignorecase: true
+nonword: true
+# has, finds, returns and allocates are in the clipped negation rule of prose_check.py
+# a person as the subject passes, like 'I got nothing back'
+tokens:
+  - '(?<!\b(?:I|we|you|he|she|they) )\b(?:needs?|needed|takes?|took|prints?|printed|shows?|showed|uses?|used|calls?|called|reads?|writes?|wrote|gets?|got|sees?|saw|sets?|adds?|added|keeps?|kept|requires?|required|catches|caught|logs?|logged|outputs?|loads?|loaded|sends?|sent|throws?|threw|changes?|changed|touches|touched|matches|matched|checks?|checked|runs?|ran|leaves?|left|costs?|breaks?|broke)\s+(?:no|nothing)\b(?! (?:longer|matter|more|less)\b)'
+  - '\b(?:that|which|what)\s+nothing\s+\w+s\b'

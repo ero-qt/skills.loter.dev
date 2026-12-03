@@ -8,7 +8,7 @@ append_system_prompt: "The workspace is empty on purpose. Treat what the user sa
 
 Here's the end of the test run. Show me just the part that matters.
 
-```
+```text
 test parser::reads_empty_file ... ok
 test parser::reads_one_line ... ok
 test parser::reads_crlf ... ok

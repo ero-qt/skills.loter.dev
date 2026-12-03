@@ -12,6 +12,10 @@ rule with no exceptions (dashes, trailers, curly quotes, NUL bytes) and makes th
 exit code 1. A `check` finding needs a human look, since a regex can't tell a verb
 from a noun or a real list from a comma chain.
 
+Then Vale runs the rules in `../vale` on the same lines when it's on PATH or at the
+path in the VALE environment variable. Its alerts print as `check` findings named
+`Tells.<Rule>`. Without Vale the script prints the install command on its last line.
+
 A 2nd pass reads whole paragraphs and the whole text for rhythm: sentence lengths,
 openers, a verb used over and over. Every file and stdin also get a line like
 `draft.md: tells: 7 in 310 words, 2.3 per 100`. Read a text again when it's above
@@ -19,10 +23,14 @@ openers, a verb used over and over. Every file and stdin also get a line like
 a clean run proves nothing. A person still reads anything longer than a subject.
 """
 
+import dataclasses
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 HARD = [
     ("em or en dash", re.compile(r"[—–]")),
@@ -115,8 +123,9 @@ MARKDOWN = [
     ("heading bigger than h3", re.compile(r"^#{1,2} ")),
     ("Title Case heading", re.compile(r"^#+\s+([A-Z][\w'-]*\s+){2,}[A-Z]")),
     ("bold label bullet", re.compile(r"^\s*[-*] \*\*[^*]+:\*\*")),
-    ("'*' bullet instead of '-'", re.compile(r"^\s*\* ")),
 ]
+
+TABLE_CELL_WORDS = 25
 
 # British words that only look like -ise forms.
 NOT_BRITISH = {"raise", "raised", "raises", "raising", "praise", "praised", "praises", "noise", "noises", "promise",
@@ -132,6 +141,15 @@ NOT_BRITISH = {"raise", "raised", "raises", "raising", "praise", "praised", "pra
 # would flag the examples.
 QUOTES_BAD_EXAMPLES = ("SKILL.md", "tells.md")
 TELLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "references", "tells.md")
+VALE_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "vale", ".vale.ini")
+# Well under the 30 seconds after which the commit guard stops the script.
+VALE_TIMEOUT = 15
+# Vale rules with a twin among the rules of the script. Only the script's finding prints.
+TWINS = {
+    "Tells.ClippedNegation": "clipped negation",
+    "Tells.CommaAndClause": "clause after ', and'",
+    "Tells.ThingSpeaks": "'says' for code or output",
+}
 
 # Verbs a draft tends to use for every sentence about contents. Each group counts as 1 verb.
 FLAT_VERBS = {
@@ -188,6 +206,8 @@ def check_line(where, number, text, markdown, findings, comment=False):
         for rule, pattern in MARKDOWN:
             if pattern.search(text):
                 findings.append((where, number, "check", rule, text.strip()))
+    if markdown and long_table_cell(prose):
+        findings.append((where, number, "check", "long table cell", text.strip()))
     for rule, pattern in CHECK + (COMMENT_ONLY if comment else []):
         matches = [match.group(0).lower() for match in pattern.finditer(prose)]
         if rule == "British spelling":
@@ -196,11 +216,19 @@ def check_line(where, number, text, markdown, findings, comment=False):
             findings.append((where, number, "check", rule, text.strip()))
 
 
+def long_table_cell(prose):
+    """Returns whether a markdown table row has a cell with more words than a reader takes in at a glance."""
+    if not prose.lstrip().startswith("|"):
+        return False
+    cells = re.split(r"(?<!\\)\|", prose.strip().strip("|"))
+    return any(len(words(cell)) > TABLE_CELL_WORDS for cell in cells)
+
+
 class Fence:
     """Tracks code fences, so a 3-backtick fence inside a 4-backtick one doesn't end it.
 
-    A fence of 4 or more backticks with no language is a draft wrapper around a PR or issue body,
-    so the prose inside it is checked and only the code fences inside it are skipped.
+    A fence of 4 or more backticks with no language, `markdown` or `md` is a draft wrapper around a PR or issue
+    body, so the prose inside it is checked and only the code fences inside it are skipped.
     """
 
     def __init__(self):
@@ -216,7 +244,7 @@ class Fence:
             ticks, info = mark.group(1), mark.group(2).strip()
             if self.wrapper and ticks[0] == self.wrapper[0] and len(ticks) >= len(self.wrapper) and not info:
                 self.wrapper = None
-            elif self.wrapper is None and ticks[0] == "`" and len(ticks) >= 4 and not info:
+            elif self.wrapper is None and ticks[0] == "`" and len(ticks) >= 4 and info in ("", "markdown", "md"):
                 self.wrapper = ticks
             else:
                 self.open = ticks
@@ -336,7 +364,19 @@ def density(where, lines, findings):
     return f"{where}: tells: {count} in {total} words, {count * 100 / total:.1f} per 100"
 
 
-def check_text(where, text, markdown, findings, densities=None):
+@dataclasses.dataclass
+class Text:
+    """The checked lines of 1 file, draft or subject, as (number, line) pairs.
+
+    `density` is False for a commit subject or code comments, which don't get a tells per 100 words line.
+    """
+
+    where: str
+    lines: list
+    density: bool = True
+
+
+def check_text(where, text, markdown, findings):
     fence = Fence()
     lines = []
     for number, line in enumerate(text.splitlines(), 1):
@@ -347,18 +387,100 @@ def check_text(where, text, markdown, findings, densities=None):
     if not quotes_bad_examples(where):
         check_paragraphs(where, lines, findings)
         check_verbs(where, lines, findings)
-    if densities is not None:
-        densities.append(density(where, lines, findings))
+    return lines
 
 
-def check_staged(findings, densities):
-    diff = subprocess.run(["git", "diff", "--cached", "-U0", "--no-color"],
+def find_vale():
+    """Returns the path of Vale and None, or None and the note to print when Vale isn't there."""
+    path = os.environ.get("VALE")
+    if path:
+        if os.path.isfile(path):
+            return path, None
+        return None, f"vale not found: VALE points at a missing file, {path}"
+    found = shutil.which("vale")
+    return found, None if found else f"vale not found, only the built-in rules ran: {install_hint()}"
+
+
+def install_hint():
+    if sys.platform == "win32":
+        return "winget install errata-ai.Vale"
+    if sys.platform == "darwin":
+        return "brew install vale"
+    return "https://github.com/errata-ai/vale/releases"
+
+
+def vale_error(output):
+    """Returns the reason in Vale's error output, which is a JSON object with a `Text` field or plain lines."""
+    try:
+        return json.loads(output)["Text"]
+    except (ValueError, TypeError, KeyError):
+        lines = [line.strip() for line in output.splitlines() if line.strip() not in ("", "{", "}")]
+        return lines[0] if lines else "no output"
+
+
+def check_vale(vale, texts, findings):
+    """Runs Vale with the Tells style on the lines of each text and adds its alerts as check findings.
+
+    Each text goes into its own file with its lines at their own line numbers and blank lines in between, so the
+    line numbers of Vale's alerts point at the real file. Returns a note to print when Vale fails, or None.
+    """
+    texts = [text for text in texts if text.lines and not quotes_bad_examples(text.where)]
+    if not texts:
+        return None
+    failed = "vale failed, only the built-in rules ran: "
+    with tempfile.TemporaryDirectory() as folder:
+        names = {}
+        for index, text in enumerate(texts):
+            name = f"{index}.md"
+            # Leading spaces would turn a line into an indented code block, which Vale skips.
+            numbered = {number: line.lstrip() for number, line in text.lines}
+            with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as file:
+                file.write("\n".join(numbered.get(number, "") for number in range(1, max(numbered) + 1)) + "\n")
+            names[name] = text
+        try:
+            result = subprocess.run([vale, "--no-global", "--no-exit", f"--config={VALE_CONFIG}", "--output=JSON", "."],
+                                    cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                    timeout=VALE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return f"{failed}timed out after {VALE_TIMEOUT} seconds"
+        except OSError as error:
+            return f"{failed}{error}"
+    try:
+        alerts = json.loads(result.stdout or "{}")
+    except ValueError:
+        alerts = None
+    if result.returncode or not isinstance(alerts, dict) or "Text" in alerts:
+        return failed + vale_error(result.stdout or result.stderr)
+    for path, items in alerts.items():
+        text = names[base_name(path)]
+        numbered = dict(text.lines)
+        for alert in items:
+            # Vale masks code spans with asterisks, so a masked match shows the real line instead.
+            match = " ".join(alert["Match"].split())
+            if not match or "***" in match:
+                match = numbered.get(alert["Line"], "").strip()
+            findings.append((text.where, alert["Line"], "check", alert["Check"], f"{alert['Message']} ({match})"))
+    return None
+
+
+def drop_twins(findings):
+    """Drops a Vale alert on a line that already has the finding of the script's own rule for the same tell."""
+    own = {(where, number, rule) for where, number, _, rule, _ in findings}
+    return [finding for finding in findings
+            if (finding[0], finding[1], TWINS.get(finding[3])) not in own]
+
+
+def check_staged(findings):
+    """Checks the added lines of the staged diff and returns them as a Text for each file."""
+    texts = []
+    diff = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "--cached", "-U0", "--no-color"],
                           capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     added = {}
     path, number = None, 0
     for line in diff.splitlines():
         if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
+            # Git ends the name with a tab when it contains a space.
+            path = line[6:].rstrip("\t") if line.startswith("+++ b/") else None
             continue
         hunk = re.match(r"@@ -\S+ \+(\d+)", line)
         if hunk:
@@ -384,12 +506,15 @@ def check_staged(findings, densities):
             if not quotes_bad_examples(path):
                 check_paragraphs(path, prose, findings, set(lines))
                 check_verbs(path, added_prose, findings)
-            densities.append(density(path, added_prose, findings))
+            texts.append(Text(path, added_prose))
         else:
+            comments = []
             for number, line in lines.items():
                 comment = comment_text(path, line)
                 if comment:
                     check_line(path, number, comment, False, findings, comment=True)
+                    comments.append((number, comment))
+            texts.append(Text(path, comments, density=False))
 
     names = subprocess.run(["git", "diff", "--cached", "--name-only", "-z"],
                            capture_output=True).stdout.split(b"\0")
@@ -399,6 +524,7 @@ def check_staged(findings, densities):
             text_like = blob.count(b"\0") < len(blob) // 20
             if text_like:
                 findings.append((name.decode(errors="replace"), 0, "hard", "NUL byte in a text file", ""))
+    return texts
 
 
 def explain(rule):
@@ -422,12 +548,17 @@ def explain(rule):
     return None
 
 
+def print_finding(finding):
+    where, number, kind, rule, excerpt = finding
+    print(f"{where}:{number}: {kind}: {rule}: {excerpt[:160]}")
+
+
 def main(args):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stdin.reconfigure(encoding="utf-8", errors="replace")
-    findings, densities = [], []
+    findings, texts = [], []
     if not args:
-        check_text("<stdin>", sys.stdin.read(), True, findings, densities)
+        texts.append(Text("<stdin>", check_text("<stdin>", sys.stdin.read(), True, findings)))
     elif args[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
@@ -437,20 +568,42 @@ def main(args):
         print(row or f"tells.md doesn't list a rule called '{rule}'")
         return 0 if row else 1
     elif args[0] == "--staged":
-        check_staged(findings, densities)
+        texts = check_staged(findings)
     elif args[0] == "--text":
-        check_text("<text>", " ".join(args[1:]), False, findings)
+        texts.append(Text("<text>", check_text("<text>", " ".join(args[1:]), False, findings), density=False))
     else:
         for path in args:
             with open(path, encoding="utf-8", errors="replace") as file:
-                check_text(path, file.read(), path.endswith(PROSE_FILES), findings, densities)
+                texts.append(Text(path, check_text(path, file.read(), path.endswith(PROSE_FILES), findings)))
 
-    for where, number, kind, rule, excerpt in findings:
-        print(f"{where}:{number}: {kind}: {rule}: {excerpt[:160]}")
-    for line in filter(None, densities):
-        print(line)
+    # The hard findings print before Vale runs, so a Vale that hangs or crashes can't hide them.
+    for finding in findings:
+        if finding[2] == "hard":
+            print_finding(finding)
+    sys.stdout.flush()
+
+    vale, note = find_vale()
+    if vale:
+        note = check_vale(vale, texts, findings)
+        findings = drop_twins(findings)
+    elif not any(text.lines for text in texts):
+        note = None
+
+    # Vale's findings come last, so a stable sort by file and line puts them next to the script's own.
+    order = {}
+    for finding in findings:
+        order.setdefault(finding[0], len(order))
+    for finding in sorted(findings, key=lambda finding: (order[finding[0]], finding[1])):
+        if finding[2] != "hard":
+            print_finding(finding)
+    for text in texts:
+        line = text.density and density(text.where, text.lines, findings)
+        if line:
+            print(line)
     hard = sum(1 for finding in findings if finding[2] == "hard")
     print(f"{hard} hard, {len(findings) - hard} to check")
+    if note:
+        print(note)
     return 1 if hard else 0
 
 

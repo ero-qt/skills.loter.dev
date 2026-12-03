@@ -1,0 +1,10 @@
+extends: existence
+message: "Start with the thing: 'The jobs don't run twice.'"
+level: suggestion
+scope: sentence
+nonword: true
+# a singular noun and a verb in the present have to follow, so 'No breaking changes.' and 'Nothing changed.' pass
+tokens:
+  - '^(?:No (?!(?:more|longer|one|idea|way|matter|need|problem|worries|wonder)\b)|Neither )[a-z][\w-]*(?<!s) (?:(?!(?:why|how|what|it|they|we|you|i)\b)[a-z][\w-]* )?(?:[a-z]+s|does|has|can|will|must)\b(?= \w)'
+  - '^None of (?:[a-z][\w-]* ){0,3}?(?:[a-z]+s|is|are|does|has|can|will)\b'
+  - '^Nothing (?:[a-z][\w-]* ){0,3}?(?:[a-z]+s|is|does|has|can|will)\b'

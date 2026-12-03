@@ -27,7 +27,7 @@ Use these in repos with no precedent of their own. A repo's existing style and i
 - Text that users read, like messages and command help, goes in a `.resx` file with a generated class, so every message is in 1 place and can be translated.
 - Failures through typed results with one named factory per case (`ConfigError.MissingKey(name, section)`), never a bare error string.
 - Positive guard for a single call: `if (x?.Flag is true) { x.Call(); }`.
-- Doc comments in the BCL voice: "Represents..." or "Provides..." on types, "Initializes a new instance of the <see cref="X"/> class." on constructors, "Gets..." or "Gets or sets..." on properties, "Gets a value indicating whether..." on booleans, a verb on methods.
+- Doc comments in the BCL voice: "Represents..." or "Provides..." on types, "Initializes a new instance of the `<see cref="X"/>` class." on constructors, "Gets..." or "Gets or sets..." on properties, "Gets a value indicating whether..." on booleans, a verb on methods.
 - The body of `<summary>`, `<remarks>`, `<returns>`, `<value>` and `<exception>` goes on its own line, indented 4 spaces, even for one-liners. `<param>` and `<typeparam>` stay on one line. `<remarks>` sits second to last, above `<exception>`.
 
   ```csharp

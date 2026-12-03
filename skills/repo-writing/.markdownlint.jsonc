@@ -1,0 +1,14 @@
+{
+  // 1 line per paragraph, so lines are as long as their paragraph
+  "MD013": false,
+  // tables are written by hand without padding the columns
+  "MD060": false,
+  // a draft is often 1 section of a longer file or a PR body without a title
+  "MD041": false,
+  // a changelog repeats headings like `### Added` under each version
+  "MD024": { "siblings_only": true },
+  // folded sections and line breaks in tables
+  "MD033": { "allowed_elements": ["details", "summary", "br"] },
+  // bullets are written with `-`
+  "MD004": { "style": "dash" }
+}

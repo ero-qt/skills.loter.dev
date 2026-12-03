@@ -1,0 +1,8 @@
+extends: existence
+message: "Name what the part is about."
+level: suggestion
+scope: heading
+ignorecase: true
+nonword: true
+tokens:
+  - '^(?:other(?: changes| fixes| things| stuff| updates| notes| improvements| tweaks)?|misc(?:ellaneous)?(?: changes| fixes| updates)?|the rest|also in here|everything else|various(?: changes| fixes| updates)?|odds and ends|general)\.?$'

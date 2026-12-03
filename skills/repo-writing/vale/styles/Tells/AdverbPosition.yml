@@ -1,0 +1,8 @@
+extends: existence
+message: "Put 'only' or 'also' before the verb: 'only supports Linux'."
+level: suggestion
+nonword: true
+# 'only if', 'only when' and 'only once' read naturally after the verb
+tokens:
+  - '(?<!\b(?:the|these|those|all|both|my|our|your|their|its|some|many|most|other|\d+) )\b(?:supports|runs|reads|builds|works|checks|handles|accepts|returns|writes|loads|calls|prints|shows|needs|takes|matches|fails|passes|skips|uses|contains|covers|targets|sets|adds|keeps|ran|read|built|worked|checked|handled|accepted|returned|wrote|loaded|called|printed|showed|needed|took|matched|failed|passed|skipped|used|covered|added|kept) (?:only|also)\b(?! (?:if|when|once|twice|after|before|while|because|until|with)\b)'
+  - '(?<!\b(?:if|not|the|one and)) \w+ only(?=[.,;:!?)]|$)'

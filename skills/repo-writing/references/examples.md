@@ -6,7 +6,7 @@ Texts in the voice this skill asks for. They follow the shapes of real approved 
 
 Title: `CSV import fails on files with a byte order mark`
 
-````
+````markdown
 `import_csv` fails on CSV files that start with a UTF-8 byte order mark. Excel adds one when you save as "CSV UTF-8", so most files people export from it hit this.
 
 The reader opens the file as plain UTF-8 and then checks that the first header matches a known column. The BOM ends up in front of the first header, so the check fails even though only 3 invisible bytes are different. Here's the start of a file Excel 16.80 wrote, before and after I removed the BOM by hand:
@@ -29,7 +29,7 @@ Opening the file with `utf-8-sig` would strip the BOM before the header check ru
 
 Title: `Fix CSV import for files with a byte order mark (#41)`
 
-```
+```markdown
 Closes #41.
 
 The reader now opens files with `utf-8-sig`, so a byte order mark at the start of the file no longer ends up in the first header. Files without one read the same as before.
@@ -43,7 +43,7 @@ An export from Excel 16.80 imports with this.
 
 Title: `Let callers pass their own column map (#30)`
 
-````
+````markdown
 Part of #30.
 
 `import_csv` can now take a column map, so a caller with unusual headers doesn't have to rename them first. The map goes from the file's header to the field name, and any header that isn't in it keeps the default lookup.
@@ -64,7 +64,7 @@ Depends on #44.
 
 Title: `Let callers build a reader from an open file (#30)`
 
-```
+```markdown
 Part of #30.
 
 Adds `Reader.from_file(file, columns)`, so a caller that already opened the file can skip the path handling and still use every parser. Nothing checks the file's encoding. This is the same shape as `Writer.from_file`.
@@ -76,7 +76,7 @@ Depends on #45.
 
 ## Setup PR
 
-```
+```markdown
 Sets up the repository's base files ahead of any code:
 
 - editor configuration, line ending policy, and ignores,
@@ -113,7 +113,7 @@ The repo's casing and prefixes win. Some repos write subjects lowercase, some ca
 
 ## Alert blocks in a README
 
-```
+```markdown
 > [!NOTE]
 > Useful information that users should know, even when skimming content.
 

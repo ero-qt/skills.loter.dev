@@ -4,13 +4,19 @@ Skills for Claude Code that make it work on a repository like a careful contribu
 
 ## Install
 
-```
+```text
 /plugin marketplace add ero-qt/skills.loter.dev
 /plugin install repo-writing@ero-qt-skills
 /plugin install code-comments@ero-qt-skills
 /plugin install terse-replies@ero-qt-skills
 /plugin install work-loop@ero-qt-skills
 /plugin install work-ethic@ero-qt-skills
+```
+
+`repo-writing` needs [Vale](https://vale.sh) for its full check.
+
+```text
+winget install errata-ai.Vale
 ```
 
 If your `~/.claude/settings.json` has its own per-prompt reminder for these skills, remove it. The work-ethic hooks replace it.

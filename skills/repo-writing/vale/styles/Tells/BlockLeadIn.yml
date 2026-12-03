@@ -1,0 +1,13 @@
+extends: existence
+message: "Show the block without a sentence about it."
+level: suggestion
+ignorecase: true
+nonword: true
+# a sentence about the block itself passes, like 'The list above is sorted by name.'
+tokens:
+  - '\b(?:the|this) (?:command|table|code|snippet|example|output|script|block|list|diagram|config)s? (?:below|above)\b(?! (?:is|are|was|were|has|had)\b)'
+  - '\blooks? like this(?=\s*:|\s*$)'
+  - '\b(?:below|above) (?:shows|lists)\b'
+  - '\bas (?:follows|shown below)\b'
+  - '\bthe following (?:commands?|table|code|example|output|steps?|script|snippet)\b'
+  - '\bhere(?:''s| is| are) (?:the|an?|some) [\w-]+(?: [\w-]+)?:'

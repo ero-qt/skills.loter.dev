@@ -1,0 +1,7 @@
+extends: existence
+message: "Say who does what, with 'if' or 'when': 'when saving takes less than 1 second'."
+level: suggestion
+scope: sentence
+nonword: true
+tokens:
+  - '^(?:A|An|Each|Every|Any) (?:open|read|write|save|load|fetch|close|start|scan|parse|lookup|delete|upload|download|retry|restart|reload|install) (?:that|which)\b'
