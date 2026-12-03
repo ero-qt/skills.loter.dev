@@ -1,0 +1,6 @@
+extends: existence
+message: "Use the verb form: 'Building puts the output in `dist`.'"
+level: suggestion
+nonword: true
+tokens:
+  - '\b[Tt]he (?:build|install|setup) (?:puts|needs|writes|creates|copies|takes(?! (?:about |around |under |over |less than |more than )?\d)|downloads|installs|generates|produces|requires|fetches)\b'

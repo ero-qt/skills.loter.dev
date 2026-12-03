@@ -1,19 +1,28 @@
 """Tests for skills/repo-writing/scripts/prose_check.py, run with `python3 -m unittest`."""
 
+import glob
 import importlib.util
+import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = os.path.join(os.path.dirname(__file__), "..", "skills", "repo-writing", "scripts", "prose_check.py")
+RULES = os.path.join(os.path.dirname(__file__), "..", "skills", "repo-writing", "vale", "styles", "Tells")
 
 
-def run(*args, stdin=None, cwd=None):
+def run(*args, stdin=None, cwd=None, env=None, keep_note=False):
+    """Runs the script. Drops the last line about a missing Vale unless `keep_note`, so a run is the same either way."""
     result = subprocess.run([sys.executable, "-I", SCRIPT, *args], input=stdin, capture_output=True,
-                            cwd=cwd, encoding="utf-8")
-    return result.returncode, result.stdout
+                            cwd=cwd, env=env, encoding="utf-8")
+    out = result.stdout
+    if not keep_note:
+        out = re.sub(r"(?m)^vale not found.*\n\Z", "", out)
+    return result.returncode, out
 
 
 def git(cwd, *args):
@@ -195,6 +204,21 @@ class SpecRules(unittest.TestCase):
         load_script().check_line("docs\\README.md", 1, "## Usage", True, findings)
         self.assertEqual(findings, [])
 
+    def test_markup_decoration_is_flagged(self):
+        text = "#" * 2 + " Big Heading Here\n\n- **Speed:** it got faster\n"
+        _, out = run_file(text)
+        self.assertIn("draft.md:1: check: heading bigger than h3", out)
+        self.assertIn("draft.md:1: check: Title Case heading", out)
+        self.assertIn("draft.md:3: check: bold label bullet", out)
+
+    def test_long_table_cell_is_flagged(self):
+        cell = " ".join(["word"] * 26)
+        self.assertIn("draft.md:3: check: long table cell", run_file(f"| a | b |\n|---|---|\n| x | {cell} |\n")[1])
+
+    def test_table_cell_of_25_words_passes(self):
+        cell = " ".join(["word"] * 25)
+        self.assertNotIn("long table cell", run_file(f"| a | b |\n|---|---|\n| x | {cell} |\n")[1])
+
 
 class Explain(unittest.TestCase):
     def test_explain_prints_the_row_of_the_rule(self):
@@ -212,7 +236,8 @@ class Explain(unittest.TestCase):
     def test_every_rule_has_a_row_in_tells(self):
         module = load_script()
         rules = [rule for rule, _ in module.HARD + module.CHECK + module.MARKDOWN + module.COMMENT_ONLY]
-        rules += ["NUL byte in a text file", "dramatic short sentence", "decision packed into 1 sentence",
+        rules += ["Tells." + os.path.basename(path)[:-4] for path in glob.glob(os.path.join(RULES, "*.yml"))]
+        rules += ["NUL byte in a text file", "long table cell", "dramatic short sentence", "decision packed into 1 sentence",
                   "hedge stack", "same skeleton in a row", "closing restatement", "flat sentence length",
                   "same verb in many sentences"]
         for rule in rules:
@@ -382,7 +407,7 @@ class Density(unittest.TestCase):
 
 class Fences(unittest.TestCase):
     def test_inner_fence_does_not_end_outer_code_fence(self):
-        draft = "````markdown\n```rust\nlet a = 1; // name the thing\n```\nthe walk lands — here\n````\n"
+        draft = "````text\n```rust\nlet a = 1; // name the thing\n```\nthe walk lands — here\n````\n"
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as file:
             file.write(draft)
         try:
@@ -402,6 +427,14 @@ class Fences(unittest.TestCase):
         finally:
             os.unlink(file.name)
 
+    def test_markdown_wrapper_fence_is_checked_as_prose(self):
+        for info in ("markdown", "md"):
+            with self.subTest(info=info):
+                code, out = run_file(f"````{info}\nthe scan — then\n```rust\nlet a = 1; // b -- c\n```\n````\n")
+                self.assertEqual(code, 1)
+                self.assertIn(":2: hard: em or en dash", out)
+                self.assertNotIn(":4:", out)
+
     def test_staged_line_inside_existing_fence_is_skipped(self):
         with tempfile.TemporaryDirectory() as repo:
             git(repo, "init", "-q")
@@ -419,6 +452,114 @@ class Fences(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertNotIn("a.md:5:", out)
             self.assertIn("a.md:7: hard: em or en dash", out)
+
+
+class StagedPaths(unittest.TestCase):
+    def test_path_with_a_space_and_non_ascii_characters_is_checked(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            name = "my notes ü.md"
+            with open(os.path.join(repo, name), "w", encoding="utf-8", newline="\n") as file:
+                file.write("the scan — then\n")
+            git(repo, "add", name)
+
+            code, out = run("--staged", cwd=repo)
+
+            self.assertEqual(code, 1)
+            self.assertIn(f"{name}:1: hard: em or en dash", out)
+
+
+def env_with(**values):
+    env = dict(os.environ)
+    env.pop("VALE", None)
+    env.update(values)
+    return env
+
+
+class ValeCall(unittest.TestCase):
+    """Runs the script with a broken or missing Vale, so these tests don't need Vale."""
+
+    def test_vale_that_does_not_run_keeps_the_hard_findings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fake = os.path.join(folder, "vale.exe")
+            with open(fake, "w", encoding="utf-8") as file:
+                file.write("not a program\n")
+            code, out = run("--text", "the scan — then", env=env_with(VALE=fake), keep_note=True)
+        self.assertEqual(code, 1)
+        self.assertIn("<text>:1: hard: em or en dash", out)
+        self.assertTrue(out.splitlines()[-1].startswith("vale failed, only the built-in rules ran"), out)
+
+    def test_vale_path_that_is_missing_is_named(self):
+        missing = os.path.join(tempfile.gettempdir(), "no-such-folder", "vale")
+        code, out = run("--text", "it walks the tree", env=env_with(VALE=missing), keep_note=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[-1], f"vale not found: VALE points at a missing file, {missing}")
+
+    def test_vale_missing_from_path_prints_the_install_command(self):
+        with tempfile.TemporaryDirectory() as empty:
+            code, out = run("--text", "it walks the tree", env=env_with(PATH=empty), keep_note=True)
+        self.assertEqual(code, 0)
+        last = out.splitlines()[-1]
+        self.assertEqual(last, f"vale not found, only the built-in rules ran: {load_script().install_hint()}")
+
+
+def completed(stdout, code=0):
+    return subprocess.CompletedProcess([], code, stdout=stdout, stderr="")
+
+
+class ValeOutput(unittest.TestCase):
+    """Feeds made-up Vale results to check_vale, so these tests don't need Vale."""
+
+    def check(self, fake):
+        module = load_script()
+        findings = []
+        text = module.Text("draft.md", [(1, "It reads `the code` and stops."), (2, "")])
+        with mock.patch.object(module.subprocess, "run", fake):
+            note = module.check_vale("vale", [text], findings)
+        return note, findings
+
+    def alert(self, match):
+        return json.dumps({"0.md": [{"Line": 1, "Check": "Tells.Walk", "Message": "Fix it.", "Match": match}]})
+
+    def test_timeout_prints_a_note_and_removes_the_folder(self):
+        folders = []
+
+        def fake(args, **options):
+            folders.append(options["cwd"])
+            raise subprocess.TimeoutExpired(args, options["timeout"])
+
+        note, findings = self.check(fake)
+        self.assertTrue(note.startswith("vale failed, only the built-in rules ran: "), note)
+        self.assertIn("timed out", note)
+        self.assertEqual(findings, [])
+        self.assertFalse(os.path.exists(folders[0]))
+
+    def test_error_prints_the_text_field_of_vale(self):
+        error = json.dumps({"Line": 1, "Text": "The StylesPath 'x' doesn't exist.", "Code": "E201"}, indent=2)
+        note, _ = self.check(lambda args, **options: completed(error, 2))
+        self.assertEqual(note, "vale failed, only the built-in rules ran: The StylesPath 'x' doesn't exist.")
+
+    def test_error_without_json_prints_its_first_line_that_is_not_a_brace(self):
+        note, _ = self.check(lambda args, **options: completed("{\nbroken here\n", 2))
+        self.assertEqual(note, "vale failed, only the built-in rules ran: broken here")
+
+    def test_match_over_2_lines_prints_on_1_line(self):
+        _, findings = self.check(lambda args, **options: completed(self.alert("walks\n  the")))
+        self.assertEqual(findings, [("draft.md", 1, "check", "Tells.Walk", "Fix it. (walks the)")])
+
+    def test_masked_code_span_prints_the_line(self):
+        _, findings = self.check(lambda args, **options: completed(self.alert("reads ******** and")))
+        self.assertEqual(findings[0][4], "Fix it. (It reads `the code` and stops.)")
+
+    def test_vale_reads_the_folder_not_each_file(self):
+        calls = []
+
+        def fake(args, **options):
+            calls.append(args)
+            return completed("{}")
+
+        self.check(fake)
+        self.assertEqual(calls[0][-1], ".")
 
 
 if __name__ == "__main__":

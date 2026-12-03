@@ -1,0 +1,10 @@
+extends: sequence
+message: "Say how the 2 facts relate, or give the 2nd its own sentence."
+level: suggestion
+tokens:
+  - pattern: ','
+  - pattern: and
+  - tag: DT|PRP\$|JJ|CD
+    skip: 2
+  - tag: NN|NNS|NNP|NNPS
+  - tag: VBZ|VBD|VBP|MD

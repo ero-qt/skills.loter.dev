@@ -1,0 +1,8 @@
+extends: existence
+message: "A thing doesn't own anything: 'the first entry of the list'."
+level: suggestion
+ignorecase: true
+nonword: true
+# 'a file's owner' speaks about any file and passes
+tokens:
+  - '\b(?:the|this|that|each|every|its) (?:table|list|file|folder|directory|page|section|array|column|row|document|string|map|dictionary|field|struct|config|archive|tree|record|entry|header|line|block|buffer|key|schema|tuple|queue|stack|diff|path|image|cell)''s (?!(?:open|read|build|fetch|load|start|close|save|write|run|scan|parse)\b)\w+'

@@ -1,0 +1,9 @@
+extends: existence
+message: "Write the name alone: '`ManagedString<N>`'."
+level: suggestion
+# raw, because the text scope masks code spans
+scope: raw
+nonword: true
+# a noun after the label makes a compound, like 'a `Vec<u8>` type alias'
+tokens:
+  - '\b(?:[Aa]n?|[Tt]he|[Nn]ew) `[^`\s]+` (?:type|class|struct|enum|trait|interface|record)\b(?! (?!(?:on|in|at|to|for|of|from|with|by|as|and|or|but|so|if|when|while|is|are|was|were|has|had|that|which|before|after|first|again|itself|here|there|now|instead)\b)[a-z])'

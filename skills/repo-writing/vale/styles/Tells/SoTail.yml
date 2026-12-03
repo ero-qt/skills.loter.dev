@@ -1,0 +1,8 @@
+extends: existence
+message: "Give the real reason, or cut the 'so' tail."
+level: suggestion
+scope: sentence
+nonword: true
+# a real consequence passes: a tail with I, we or you, a negation, a past tense (not a passive like 'gets tested') or an instruction
+tokens:
+  - ', so (?!(?:I|we|you|that|far|on|say|check|ask|run|use|read|see|add|keep|make|put|write|pick|leave|try|look|feel|go|just|please|let)\b)(?![^.!?]*(?:\b(?:not|no|nothing|never|\w+n''t|was|were|had|did|got|went|ran|made|took|came|broke|found|left|lost|saw|told|gave|kept)\b|(?<!\b(?:gets?|is|are|be|been) )\b\w+ed\b))(?:[^\s]+\s+){0,5}[^\s]+[.!?]?$'

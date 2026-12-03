@@ -1,0 +1,9 @@
+extends: existence
+message: "Say where the thing is: 'The steps are in `setup.md`.'"
+level: suggestion
+# raw, because the text scope masks code spans and their file extension with it
+scope: raw
+nonword: true
+# 'has a `[server]` section' passes because a file really has sections and keys
+tokens:
+  - '`[^`\s]+\.[A-Za-z][A-Za-z0-9]{0,5}`\s+(?:(?:has|have)(?! to\b)(?! (?:a|an|\d+) (?:\S+ ){0,2}?(?:sections?|keys?|lines?|fields?|tables?|entry|entries|columns?|rows?|blocks?|headings?|bytes?)\b)|lists|says|holds|covers|contains|describes)\b'

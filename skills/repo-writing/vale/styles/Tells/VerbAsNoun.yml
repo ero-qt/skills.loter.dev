@@ -1,0 +1,8 @@
+extends: existence
+message: "Use the verb: 'waits until the file is loaded'."
+level: suggestion
+ignorecase: true
+nonword: true
+# a noun after the action word makes a compound, like 'the page's load event'
+tokens:
+  - '\b(?:the|a|an|this|that|each|every|its|their|our|your) [\w-]+''s (?:open|read|build|fetch|load|start|close|save|write|run|scan|parse)\b(?!-)(?! (?!(?:on|in|at|to|for|of|from|with|by|as|and|or|but|so|if|when|while|is|are|was|were|has|had|that|which|before|after|first|again|itself|here|there|now|instead)\b)[a-z])'

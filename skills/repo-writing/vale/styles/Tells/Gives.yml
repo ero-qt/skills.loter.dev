@@ -1,0 +1,8 @@
+extends: existence
+message: "Code returns, prints or writes: 'what the lookup returns'."
+level: suggestion
+nonword: true
+# 'gives up' and a person after the verb, like 'gives you', pass
+tokens:
+  - '(?<!\b(?:I|[Ww]e|[Yy]ou|[Hh]e|[Ss]he|[Tt]hey|[Ww]ho|[Pp]eople|[Uu]sers?|[Ss]omeone|[Ee]veryone|[Nn]obody|[Mm]aintainers?) )\b(?:gives|gave|giving)\b(?! (?:up|me|you|us|them|him|her|users?|people|everyone|[A-Z][\w-]*[^s\W])\b)'
+  - '(?<=\b[a-z]+s )(?<!\b(?:users|people|maintainers) )give\b(?! (?:up|me|you|us|them|him|her|users?|people|everyone)\b)'

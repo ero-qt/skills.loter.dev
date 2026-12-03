@@ -128,6 +128,10 @@ Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder th
    ```
 
    Use `--staged` to check the added lines of the staged diff (commit subjects are checked with `--text "<subject>"`). The last lines give the tells per 100 words for each file. Above 1 per 100, read the whole text again and rewrite the sentences, not just the flagged words. `--explain "<rule>"` prints why a rule flags a sentence and how to fix it.
+
+   The full check needs [Vale](https://vale.sh). `prose_check.py` runs it with the rules in `<skills>/repo-writing/vale`. When the last line reads `vale not found`, show the user the install command from that line. The built-in rules still ran.
+
+   For markdown files of the repo, markdownlint checks the layout and lychee checks the links when they're installed: `npx --no markdownlint-cli2@0.24.2 --config <skills>/repo-writing/.markdownlint.jsonc <file>` and `lychee <file>` (0.24.2). Never download or install them on your own, and don't run lychee on a draft with private links.
 2. Run the 3 tests from the top of [references/tells.md](references/tells.md): read the draft aloud, cover each sentence to see if anything is lost, and ask whether each sentence would be here if this were the only thing done today. Also look for a pronoun with no noun in its sentence, a verb with no written object and a run of sentences with the same shape. Rewrite each one as a whole sentence.
 3. Show it in chat one way, every time. A commit subject goes in inline code alone. Everything else gets a label line with what it is and where it goes ("PR body, owner/repo"), the title on its own line in inline code when the draft has one, then the body inside a 4-backtick fence. The fence keeps the body copyable and lets 3-backtick code blocks sit inside it.
 
