@@ -67,6 +67,9 @@
       "source": "./",
       "strict": false,
       "license": "0BSD",
+      "dependencies": [
+        "design-research"
+      ],
       "skills": [
         "./skills/work-loop"
       ],

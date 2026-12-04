@@ -31,10 +31,10 @@ Before writing or changing anything, look at what is already there and match it.
 - Generic code and its tests use neutral names like `item`, `source` or `example.com`, never the name of a product that uses them. Names from the user's private test data (sample games, customer names) never go into committed code or tests.
 - No magic numbers. Model layouts as types and derive offsets from them. Call constants by the spec's own names and pass typed values instead of a bare `8`. Raw bytes in test fixture builders are fine.
 - Use types and enums for flags and modes instead of raw integers or strings. Never widen a concrete type to `object`, `dynamic` or `Any` to share a seam.
-- No input limit, guard or refusal that the operation doesn't strictly need. A limit for performance or "sanity" isn't a need.
+- No input limit, guard or refusal that the operation doesn't strictly need (design-research §4).
 - Separate the concerns inside a function with blank lines: the setup, each loop or step, the result. Keep functions small. When one grows past a screen, split it into named pieces in its own refactor commit before adding to it.
 - Prefer more folders over bigger files. A file's code stays around 400 to 600 lines, not counting comments, with one significant type per file. Small, tightly coupled types may share a file.
-- Cut needless indirection: no wrapper or split type without its own job, no one-member classes, no helper for a single call. A little duplication beats an abstraction that costs more than it saves.
+- Cut needless indirection: no wrapper or split type without its own job, no one-member classes, no helper for a single call. For when a layer with 1 caller stays, follow design-research §4. A little duplication beats an abstraction that costs more than it saves.
 - Public names (exported functions, types, fields) are API. Renaming one breaks callers, so propose it and ask before doing it. Private names are free to fix.
 - When the user corrects one name or comment, fix every sibling with the same flaw.
 

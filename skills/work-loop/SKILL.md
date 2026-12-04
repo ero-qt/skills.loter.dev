@@ -1,6 +1,6 @@
 ---
 name: work-loop
-description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, test-first commits presented and approved one at a time with the stages their size picks, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments and terse-replies."
+description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, test-first commits presented and approved one at a time with the stages their size picks, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments, design-research and terse-replies."
 ---
 
 # Work loop
@@ -91,7 +91,7 @@ Pick the next piece of work that stands alone as 1 PR. A few lines: the change a
 
 ## 3. Research
 
-Research feeds the drafts. Don't post it as a message. Verify every factual claim before you state it. Before you say something is impossible or not supported, check the installed skills and docs. [references/stages.md](references/stages.md) has the list of what to look for and where, from prior art to open PRs.
+Load the design-research skill and follow it at the depth the size calls for. Its findings feed the PR plan. Don't paste them into a message.
 
 ## 4. Issue
 
@@ -112,7 +112,7 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 
 - Settle the public API shape before sketching an implementation.
 - Post the plan of the PR as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. The size picks the stages of the commit. `Go?`
-- Build only what was asked and what the issue needs. Don't build ahead of the layer you're on. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name. Don't add a limit, guard or refusal the task doesn't strictly need without the user's yes.
+- Build only what was asked and what the issue needs. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name. Ask before adding a limit, guard or refusal the task doesn't strictly need (design-research §4).
 
 ## 7. Commit loop
 
@@ -182,4 +182,4 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 
 ## Corrections
 
-A correction is a convention from then on. Apply it to every later draft unasked and save it to memory. When the corrected form came from one of these skills (work-loop, repo-writing, code-comments, terse-replies), edit that skill in the same pass. When the user calls it a personal choice, it goes to memory only. Record the correction in the user's words, never reworded to fit your own mistake.
+A correction is a convention from then on. Apply it to every later draft unasked and save it to memory. When the corrected form came from one of these skills (work-loop, repo-writing, code-comments, design-research, terse-replies), edit that skill in the same pass. When the user calls it a personal choice, it goes to memory only. Record the correction in the user's words, never reworded to fit your own mistake.

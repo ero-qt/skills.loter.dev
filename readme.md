@@ -22,7 +22,7 @@ winget install errata-ai.Vale
 
 If your `~/.claude/settings.json` has its own per-prompt reminder for these skills, remove it. The work-ethic hooks replace it.
 
-Each skill is its own plugin, so you can pick the ones you want. `work-ethic` needs the other 5 and installs them with it.
+Each skill is its own plugin, so you can pick the ones you want. `work-loop` also installs `design-research`. `work-ethic` needs the other 5 and installs them with it.
 
 ## Skills
 
