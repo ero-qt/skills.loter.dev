@@ -74,6 +74,23 @@ class StageAgents(unittest.TestCase):
                 self.assertIn(number, headings)
                 self.assertTrue(headings[number].lower().startswith(topic.strip()), headings[number])
 
+    # A package or code that already exists can shrink what the repo owns, so every plan looks for one first. Items 3
+    # to 5 of design-research §2 are sibling code, packages and the platform.
+    def test_plan_brief_checks_for_packages(self):
+        brief = read(BRIEFS).split("## plan\n", 1)[1].split("\n## ", 1)[0]
+        places = read(DESIGN_RESEARCH).split("## 2. Where to look\n", 1)[1].split("\n## ", 1)[0]
+
+        self.assertIn("§2 items 3 to 5", brief)
+        self.assertEqual(re.findall(r"(?m)^([345])\. (\w+)", places), [("3", "Sibling"), ("4", "Packages"), ("5", "Platform")])
+
+    # Stage agents only start through the workflow, so no agent tells the driver to start it by hand.
+    def test_agents_only_start_through_the_workflow(self):
+        for path in agent_files():
+            fields, _ = frontmatter(read(path))
+            with self.subTest(agent=fields["name"]):
+                self.assertIn("commit-cycle workflow", fields["description"])
+                self.assertNotIn("driver", fields["description"])
+
     # The body points at its section of the briefs, so a brief lives in 1 place.
     def test_body_points_at_its_brief(self):
         for path in agent_files():

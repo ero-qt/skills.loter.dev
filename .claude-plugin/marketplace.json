@@ -75,15 +75,11 @@
       ],
       "workflows": "./skills/work-loop/workflows",
       "agents": [
-        "./skills/work-loop/agents/stage-adversarial.md",
-        "./skills/work-loop/agents/stage-docs.md",
+        "./skills/work-loop/agents/stage-build.md",
         "./skills/work-loop/agents/stage-fix.md",
-        "./skills/work-loop/agents/stage-implement.md",
+        "./skills/work-loop/agents/stage-harden.md",
         "./skills/work-loop/agents/stage-plan.md",
-        "./skills/work-loop/agents/stage-red.md",
-        "./skills/work-loop/agents/stage-review.md",
-        "./skills/work-loop/agents/stage-simplify.md",
-        "./skills/work-loop/agents/stage-style.md"
+        "./skills/work-loop/agents/stage-review.md"
       ],
       "experimental": {
         "evals": "evals/work-loop"
@@ -91,7 +87,7 @@
     },
     {
       "name": "work-ethic",
-      "description": "Keeps the knobs of the 4 skills, like the docs step and the terse level, and lists which skill covers what and what to reload after a compaction.",
+      "description": "Keeps the knobs of the 4 skills, like the docs pass and the terse level, and lists which skill covers what and what to reload after a compaction.",
       "source": "./",
       "strict": false,
       "license": "0BSD",

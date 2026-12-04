@@ -72,7 +72,7 @@ class Ledger(unittest.TestCase):
     # The ledger lives under .git, so it never shows up as a change to stage.
     def test_ledger_doesnt_show_in_status(self):
         commit(self.repo, "a.txt")
-        self.run_ledger("add", "red", "test_parse: expected 3 but was 0")
+        self.run_ledger("add", "build", "test_parse: expected 3 but was 0")
 
         self.assertEqual(git(self.repo, "status", "--porcelain"), "")
 
@@ -86,25 +86,25 @@ class Ledger(unittest.TestCase):
     # `show` prints the records of the commit in progress and leaves out the ones from before the last commit.
     def test_show_prints_only_the_commit_in_progress(self):
         commit(self.repo, "a.txt")
-        self.run_ledger("add", "red", "old proof")
+        self.run_ledger("add", "build", "old proof")
         commit(self.repo, "b.txt")
-        self.run_ledger("add", "red", "test_b: expected 1 but was 0")
-        self.run_ledger("add", "green", "12/12")
+        self.run_ledger("add", "build", "test_b: expected 1 but was 0")
+        self.run_ledger("add", "harden", "12/12")
 
         result = self.run_ledger("show")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), ["red: test_b: expected 1 but was 0", "green: 12/12"])
+        self.assertEqual(result.stdout.splitlines(), ["build: test_b: expected 1 but was 0", "harden: 12/12"])
 
     # The record of a commit is written after it, so its head is the new HEAD. It belongs to the commit before.
     def test_show_leaves_out_the_record_of_the_last_commit(self):
         commit(self.repo, "a.txt")
         self.run_ledger("add", "commit", git(self.repo, "rev-parse", "--short=7", "HEAD").strip())
-        self.run_ledger("add", "red", "test_b: expected 1 but was 0")
+        self.run_ledger("add", "build", "test_b: expected 1 but was 0")
 
         result = self.run_ledger("show")
 
-        self.assertEqual(result.stdout.splitlines(), ["red: test_b: expected 1 but was 0"])
+        self.assertEqual(result.stdout.splitlines(), ["build: test_b: expected 1 but was 0"])
 
     def test_show_without_a_ledger_prints_nothing(self):
         result = self.run_ledger("show")
@@ -115,13 +115,13 @@ class Ledger(unittest.TestCase):
     # `last` prints the newest record with the short hash of the commit it builds on.
     def test_last_prints_the_newest_record(self):
         commit(self.repo, "a.txt")
-        self.run_ledger("add", "red", "first")
-        self.run_ledger("add", "green", "12/12")
+        self.run_ledger("add", "build", "first")
+        self.run_ledger("add", "harden", "12/12")
 
         result = self.run_ledger("last")
 
         short = git(self.repo, "rev-parse", "--short=7", "HEAD").strip()
-        self.assertEqual(result.stdout.strip(), f"{short} green: 12/12")
+        self.assertEqual(result.stdout.strip(), f"{short} harden: 12/12")
 
     # A worktree writes to the ledger of the main repo, because .git in a worktree is a file.
     def test_worktree_uses_the_common_git_folder(self):

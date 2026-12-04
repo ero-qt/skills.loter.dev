@@ -1,28 +1,43 @@
 export const meta = {
   name: 'commit-cycle',
-  description: 'Run the agent stages of 1 work-loop commit of size M or L and return their ledger records',
-  whenToUse: 'A work-loop commit of size M or L. The driver runs the slice plan, state check, verify, gate and record itself. S and trivial commits go by hand.',
+  description: 'Run the agent stages of 1 work-loop commit of size S, M or L, or of a whole PR, and return their ledger records',
+  whenToUse: 'A work-loop commit of size S, M or L at scope commit, or the commit series of a whole PR at scope pr. The driver runs the slice plan, state check, verify, gate and record itself. Trivial work has no size and no run.',
   phases: [
-    { title: 'Plan', detail: 'research and plan the commit' },
-    { title: 'Build', detail: 'failing tests, then the least code that passes' },
-    { title: 'Attack', detail: 'tests that try to break the change' },
-    { title: 'Docs', detail: 'the docs the repo wants in the same commit' },
-    { title: 'Review', detail: 'read-only review lenses, then a fix round' },
-    { title: 'Polish', detail: 'simplify and house style' },
+    { title: 'Plan', detail: 'research and plan the commit or the series' },
+    { title: 'Build', detail: 'the failing tests first, then the least code that passes, for each commit' },
+    { title: 'Harden', detail: 'attack the tests, then simplify for L, house style and docs in 1 pass' },
+    { title: 'Review', detail: 'read-only review lenses at the same time' },
+    { title: 'Fix', detail: 'fix or rebut each finding above nit' },
   ],
 }
 
-// args: subject, size (M or L), docs (the docs knob: repo, on or off), spec, houseBrief, briefs (path of stage-briefs.md),
-// ci (commands), base, models ({review, work}, each {model, effort}) and resumeNotes ({<stage>: note} for each stage that stopped).
-// Returns {status, records, nits} plus {stage, reason} on a stop. The driver shows the nits in the gate.
-// The script can't write files, so the driver writes each record to the ledger.
+// args: scope (commit, the default, or pr), subject and size (S, M or L) at scope commit, commits ([{subject, size}]
+// in order) at scope pr, docs (the docs knob: repo, on or off), skip ({<stage>: reason} for each stage the user or the
+// driver drops by choice), spec, houseBrief, briefs (path of stage-briefs.md), ci (commands), base, ui (true when the
+// change touches a UI), tests (`affected` narrows the test runs of the writing stages to the touched area, the
+// default runs every CI command), models ({review, work}, each {model, effort}) and resumeNotes ({<label or stage>:
+// note} for each agent that stopped).
+// Returns {status, records, nits}, at scope pr also commits ([{subject, hash}]), plus {stage, reason} on a stop.
+// The driver shows the nits in the gate. The script can't write files, so the driver writes each record to the ledger.
 
 // The agent stages of each size in order, as in the table of references/stages.md.
 const STAGES = {
-  M: ['plan', 'red', 'implement', 'adversarial', 'docs', 'review', 'fix'],
-  L: ['plan', 'red', 'implement', 'adversarial', 'docs', 'review', 'fix', 'simplify', 'style'],
+  S: ['build', 'review', 'fix'],
+  M: ['build', 'harden', 'review', 'fix'],
+  L: ['plan', 'build', 'harden', 'review', 'fix'],
 }
-const LENSES = { M: ['all'], L: ['correctness', 'design', 'tests', 'prose'] }
+// At scope commit an M commit builds from its entry of the PR plan, which the driver passes as the spec. A run of
+// scope pr has 1 spec for the whole series, so M keeps Plan there to plan the files and tests of each commit.
+const PR_STAGES = { ...STAGES, M: ['plan', ...STAGES.M] }
+// From small to large, so a run of scope pr takes the stages of its largest commit.
+const SIZES = ['S', 'M', 'L']
+const LENSES = { S: ['all'], M: ['all'], L: ['correctness', 'design', 'tests', 'prose'] }
+// The passes of the polish agent of Harden in order, as in its brief. The docs pass is left out at docs off.
+const POLISH = { M: ['style', 'docs'], L: ['simplify', 'style', 'docs'] }
+// Stages whose agents write files and end with the closing chain of their brief.
+const WRITING = ['build', 'harden', 'fix']
+// The first line of every agent prompt. references/cycle.md has the same wording.
+const FOCUS = 'Focus exclusively on work. Send no or very few messages between swaths of tool calls.'
 
 const text = { type: 'string' }
 const flag = { type: 'boolean' }
@@ -30,6 +45,10 @@ const count = { type: 'integer', minimum: 0 }
 const list = (items) => ({ type: 'array', items })
 const filled = (items) => ({ ...list(items), minItems: 1 })
 const object = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required })
+const docEntry = {
+  ...object({ file: text, change: text, none: text }, ['file']),
+  anyOf: [{ required: ['change'] }, { required: ['none'] }],
+}
 
 const SCHEMAS = {
   plan: object({
@@ -39,31 +58,64 @@ const SCHEMAS = {
     risks: list(text),
     docs: list(text),
     research: filled(object({ source: text, date: text, finding: text })),
-  }),
-  red: object({ command: text, tests: list(text), assertion: text }),
-  implement: object({ green: flag, commands: filled(object({ command: text, lastLine: text })), staged: list(text) }),
-  adversarial: object({ testsAdded: count, bugsFixed: list(object({ test: text, fix: text })), green: flag }),
-  docs: object({
-    docs: filled({
-      ...object({ file: text, change: text, none: text }, ['file']),
-      anyOf: [{ required: ['change'] }, { required: ['none'] }],
-    }),
-  }),
+    angles: list(text),
+    commits: list(object({ subject: text, size: { enum: SIZES }, files: list(text), tests: list(text) })),
+  }, ['files', 'publicShape', 'tests', 'risks', 'docs', 'research', 'angles']),
+  build: object({
+    command: text,
+    tests: list(text),
+    assertion: text,
+    green: flag,
+    commands: filled(object({ command: text, lastLine: text })),
+    staged: list(text),
+    docs: list(docEntry),
+    commit: text,
+    reason: text,
+  }, ['command', 'tests', 'assertion', 'green', 'commands', 'staged']),
+  attack: object({
+    testsAdded: count,
+    bugsFixed: list(object({ test: text, fix: text })),
+    survived: list(text),
+    green: flag,
+    reason: text,
+  }, ['testsAdded', 'bugsFixed', 'survived', 'green']),
+  polish: object({
+    simplify: object({ cuts: list(object({ what: text, linesBefore: count, linesAfter: count })), checked: text }),
+    style: object({ format: count, lint: count, brief: object({ passed: count, total: count }), siblings: list(text) }),
+    docs: list(docEntry),
+    green: flag,
+    reason: text,
+  }, ['style', 'docs', 'green']),
   review: object({
     verdict: text,
     findings: list(object({ severity: { enum: ['bug', 'design', 'prose', 'nit'] }, location: text, finding: text, trigger: text })),
   }),
-  fix: object({ fixed: list(object({ finding: text, change: text })), rebutted: list(object({ finding: text, why: text })), green: flag }),
-  simplify: object({ cuts: list(object({ what: text, linesBefore: count, linesAfter: count })), checked: text, green: flag }),
-  style: object({ format: count, lint: count, brief: object({ passed: count, total: count }), siblings: list(text), green: flag }),
+  fix: object({
+    fixed: list(object({ finding: text, change: text })),
+    rebutted: list(object({ finding: text, why: text })),
+    green: flag,
+    reason: text,
+  }, ['fixed', 'rebutted', 'green']),
 }
 
 const records = []
 let nits = []
+// The hash of each commit a run of scope pr has built, in order.
+const hashes = []
+
+function result(fields) {
+  const built = hashes.map((hash, index) => ({ subject: series[index].subject, hash }))
+  return { ...fields, records, nits, ...(scope === 'pr' ? { commits: built } : {}) }
+}
 
 function stop(stage, reason) {
   log(`stopped at ${stage}: ${reason}`)
-  return { status: 'stopped', stage, reason, records, nits }
+  return result({ status: 'stopped', stage, reason })
+}
+
+// A writing agent repairs what fails itself and only returns `green: false` when it can't get green, with the reason.
+function reasonSuffix(reply) {
+  return reply.reason ? `: ${reply.reason}` : ''
 }
 
 function record(stage, proof) {
@@ -71,31 +123,54 @@ function record(stage, proof) {
 }
 
 function runs(stage) {
-  return STAGES[args.size].includes(stage)
+  return stages.includes(stage) && !Object.hasOwn(skip, stage)
 }
 
-function inputs(stage, plan) {
+// A stage dropped by choice starts no agent and gets a `skip` record with the reason the driver passed.
+function recordDropped(stage) {
+  if (Object.hasOwn(skip, stage)) {
+    record('skip', `${stage}: ${skip[stage]}`)
+  }
+}
+
+function seriesLines() {
+  return series.map((commit, index) =>
+    `${index + 1}. ${commit.subject} (size ${commit.size})${hashes[index] ? `, ${hashes[index]}` : ''}`).join('\n')
+}
+
+// A note keyed by the label reaches 1 agent, like 1 commit of a series. A note keyed by the stage reaches every agent
+// of that stage.
+function inputs(stage, plan, label = stage) {
   const lines = [
-    `Stage: ${stage}. Follow the "Every stage" and "${stage}" sections of ${args.briefs}.`,
-    `Commit: ${args.subject} (size ${args.size})`,
+    FOCUS,
+    'Reply: terse full (fragments, no articles, no filler). Repo text: full sentences.',
+    `Stage: ${stage}. Follow "Every stage" and "${stage}" of ${args.briefs}.`,
+    scope === 'pr'
+      ? `Scope: pr, stages of size ${size}. Commits:\n${seriesLines()}`
+      : `Commit: ${args.subject} (size ${size})`,
     `Spec: ${args.spec}`,
     `House brief: ${args.houseBrief}`,
     `CI commands:\n${args.ci.map((command) => `- ${command}`).join('\n')}`,
-    `Diff base: ${args.base}`,
+    scope === 'pr' ? `Diff: ${args.base}..HEAD` : `Diff base: ${args.base}`,
   ]
-  if (plan) {
-    lines.push(`Plan:\n${typeof plan === 'string' ? plan : JSON.stringify(plan, null, 2)}`)
+  if (args.tests === 'affected' && WRITING.includes(stage)) {
+    lines.push('Tests: affected')
   }
-  const note = args.resumeNotes && args.resumeNotes[stage]
+  if (plan) {
+    lines.push(`Plan:\n${JSON.stringify(plan, null, 2)}`)
+  }
+  const notes = args.resumeNotes || {}
+  const note = notes[label] || notes[stage]
   if (note) {
     lines.push(`Resume note: ${note}`)
   }
   return lines.join('\n\n')
 }
 
-// Plan and review run on the review model, at low effort unless the driver passes an effort.
-function options(stage, label, phaseTitle) {
-  const chosen = { label, phase: phaseTitle, schema: SCHEMAS[stage], agentType: `work-loop:stage-${stage}` }
+// Each stage runs in the phase of the same name, like `harden` in `Harden`. Plan and review run on the review model,
+// at low effort unless the driver passes an effort.
+function options(stage, label, schema = SCHEMAS[stage]) {
+  const chosen = { label, phase: stage[0].toUpperCase() + stage.slice(1), schema, agentType: `work-loop:stage-${stage}` }
   const reads = ['plan', 'review'].includes(stage)
   const model = (reads ? models.review : models.work) || {}
   if (model.model) {
@@ -111,10 +186,46 @@ function lastLines(commands) {
   return commands.map((command) => command.lastLine).join('; ')
 }
 
-const models = args.models || {}
+function simplifyProof(simplify) {
+  const removed = simplify.cuts.reduce((sum, cut) => sum + cut.linesBefore - cut.linesAfter, 0)
+  return simplify.cuts.length
+    ? `${removed > 0 ? `-${removed}` : `+${-removed}`} lines, ${simplify.cuts.length} cuts`
+    : `none, checked ${simplify.checked}`
+}
 
-if (!Object.hasOwn(STAGES, args.size)) {
-  return stop('start', `size ${args.size} doesn't run the commit cycle. Only M and L do, S and trivial go by hand`)
+// The commit guard takes a docs record that starts with `none:` as the reason for a commit without a doc change.
+function docsProof(entries) {
+  return entries.some((entry) => entry.change)
+    ? entries.map((entry) => (entry.change ? `${entry.file} ${entry.change}` : `${entry.file} none: ${entry.none}`)).join(', ')
+    : `none: ${entries.map((entry) => `${entry.file}: ${entry.none}`).join(', ')}`
+}
+
+const models = args.models || {}
+const skip = args.skip || {}
+const scope = args.scope || 'commit'
+const series = scope === 'pr' ? args.commits : null
+
+if (!['commit', 'pr'].includes(scope)) {
+  return stop('start', `scope ${scope} isn't one of commit, pr`)
+}
+if (scope === 'pr' && !(Array.isArray(series) && series.length)) {
+  return stop('start', 'scope pr needs the commits of the series')
+}
+const unsized = scope === 'pr' ? series.findIndex((commit) => !SIZES.includes(commit.size)) : -1
+if (unsized !== -1) {
+  return stop('start', `commit ${unsized + 1} of the series has size ${series[unsized].size}, not S, M or L`)
+}
+const size = scope === 'pr' ? SIZES[Math.max(...series.map((commit) => SIZES.indexOf(commit.size)))] : args.size
+if (!Object.hasOwn(STAGES, size)) {
+  return stop('start', `size ${size} doesn't run the commit cycle. Only S, M and L do, trivial work has no size and no run`)
+}
+const stages = (scope === 'pr' ? PR_STAGES : STAGES)[size]
+if (Object.hasOwn(skip, 'build')) {
+  return stop('start', "build can't be dropped, because nothing would be left to review")
+}
+const outside = Object.keys(skip).filter((stage) => !stages.includes(stage))
+if (outside.length) {
+  return stop('start', `skip names ${outside.join(', ')}, which size ${size} doesn't run`)
 }
 const docs = args.docs || 'repo'
 if (!['repo', 'on', 'off'].includes(docs)) {
@@ -123,87 +234,149 @@ if (!['repo', 'on', 'off'].includes(docs)) {
 if (!Array.isArray(args.ci) || args.ci.length === 0) {
   return stop('start', 'no CI commands to run')
 }
-if (!(models.review && models.review.model)) {
+if ((runs('plan') || runs('review')) && !(models.review && models.review.model)) {
   return stop('start', 'plan and review agents need the review model by name in models.review.model')
 }
 
-phase('Plan')
-const plan = await agent(inputs('plan'), options('plan', 'plan', 'Plan'))
-if (!plan) {
-  return stop('plan', "the agent didn't return")
+// Without a plan stage the spec is the plan.
+let plan = null
+if (runs('plan')) {
+  phase('Plan')
+  plan = await agent(inputs('plan'), options('plan', 'plan'))
+  if (!plan) {
+    return stop('plan', "the agent didn't return")
+  }
+  // Build matches the plan entries to the commits by their place in the series.
+  const planned = (plan.commits || []).length
+  if (scope === 'pr' && planned !== series.length) {
+    return stop('plan', `the plan has ${planned} commits and the series ${series.length}`)
+  }
+  record('plan', `${plan.files.length} files, ${plan.tests.length} tests, ${plan.research.length} sources`)
+} else {
+  recordDropped('plan')
 }
-record('plan', `${plan.files.length} files, ${plan.tests.length} tests, ${plan.research.length} sources`)
 
+// Without a Harden stage Build makes the doc change, so the reviewers see it too. At scope pr each commit gets its
+// own doc change. Each commit of a series is built on the commit before it, so its Build agent commits it.
 phase('Build')
-const red = await agent(inputs('red', plan), options('red', 'red', 'Build'))
-if (!red) {
-  return stop('red', "the agent didn't return")
+const buildMakesDocs = docs !== 'off' && (scope === 'pr' || !runs('harden'))
+const builds = scope === 'pr' ? series : [{ subject: args.subject, size }]
+for (const [index, commit] of builds.entries()) {
+  const label = scope === 'pr' ? `build:${index + 1}` : 'build'
+  const place = scope === 'pr' ? `${index + 1}/${builds.length}` : ''
+  const which = scope === 'pr' ? `${label}: ` : ''
+  const extra = []
+  if (scope === 'pr') {
+    extra.push(`Build commit ${place}: ${commit.subject} (size ${commit.size}). Commit it with that subject.`)
+  }
+  if (buildMakesDocs) {
+    extra.push(`Docs: ${docs}. ${scope === 'pr' ? 'Each commit of series gets own doc change' : 'Run has no Harden stage'}: also make doc change by "docs" part of "harden", return \`docs\`.`)
+  }
+  const built = await agent([inputs('build', plan, label), ...extra].join('\n\n'), options('build', label))
+  if (!built) {
+    return stop('build', `${which}the agent didn't return`)
+  }
+  if (!built.assertion.trim()) {
+    return stop('build', `${which}no test failed first for the planned reason: ${built.tests.join(', ')}`)
+  }
+  if (!built.green) {
+    return stop('build', `${which}CI commands still fail: ${lastLines(built.commands)}${reasonSuffix(built)}`)
+  }
+  if (buildMakesDocs && !(built.docs && built.docs.length)) {
+    return stop('build', `${which}no docs entry came back`)
+  }
+  if (scope === 'pr' && !built.commit) {
+    return stop('build', `${which}the agent didn't commit`)
+  }
+  const tag = scope === 'pr' ? `${place} ${built.commit} ` : ''
+  record('build', `${tag}fails: ${built.assertion.trim()}; passes: ${lastLines(built.commands)}`)
+  if (buildMakesDocs) {
+    record('docs', `${scope === 'pr' ? `${place} ` : ''}${docsProof(built.docs)}`)
+  }
+  if (scope === 'pr') {
+    hashes.push(built.commit)
+  }
 }
-if (!red.assertion.trim()) {
-  return stop('red', `no test failed for the planned reason: ${red.tests.join(', ')}`)
-}
-record('red', red.assertion.trim())
 
-const implemented = await agent(inputs('implement', plan), options('implement', 'implement', 'Build'))
-if (!implemented) {
-  return stop('implement', "the agent didn't return")
+// The attack runs in an agent of its own, which didn't write the code. The polish agent then works on code that
+// passed the new tests. Its docs pass comes after the code, so it runs even when the plan lists no doc.
+if (runs('harden')) {
+  phase('Harden')
+  // The brief has the angle table. A change to a UI also gets its UI rows. The plan adds its own angles.
+  const attackLines = [inputs('harden', plan, 'harden:attack'), 'Passes: attack']
+  if (args.ui) {
+    attackLines.push('UI: yes')
+  }
+  if (plan && plan.angles.length) {
+    attackLines.push(`Angles from the plan:\n${plan.angles.map((angle) => `- ${angle}`).join('\n')}`)
+  }
+  const attack = await agent(attackLines.join('\n\n'), options('harden', 'harden:attack', SCHEMAS.attack))
+  if (!attack) {
+    return stop('harden', "the attack agent didn't return")
+  }
+  if (!attack.green) {
+    return stop('harden', `CI commands fail after the attack${reasonSuffix(attack)}`)
+  }
+  const passes = POLISH[size].filter((pass) => pass !== 'docs' || docs !== 'off')
+  const polished = await agent(`${inputs('harden', plan, 'harden:polish')}\n\nPasses: ${passes.join(', ')}\nDocs: ${docs}`,
+    options('harden', 'harden:polish', SCHEMAS.polish))
+  if (!polished) {
+    return stop('harden', "the polish agent didn't return")
+  }
+  if (!polished.green) {
+    return stop('harden', `CI commands fail after the polish${reasonSuffix(polished)}`)
+  }
+  if (passes.includes('simplify') && !polished.simplify) {
+    return stop('harden', 'the simplify pass returned nothing')
+  }
+  if (passes.includes('docs') && polished.docs.length === 0) {
+    return stop('harden', 'the docs pass returned no entry')
+  }
+  const { style } = polished
+  record('harden', [
+    `+${attack.testsAdded} tests, ${attack.bugsFixed.length} bugs fixed, ${attack.survived.length} attacks survived`,
+    ...(passes.includes('simplify') ? [simplifyProof(polished.simplify)] : []),
+    `format ${style.format}, lint ${style.lint}, brief ${style.brief.passed}/${style.brief.total}, sibling ${style.siblings.length} files`,
+  ].join('; '))
+  if (passes.includes('docs')) {
+    record('docs', docsProof(polished.docs))
+  }
+} else {
+  recordDropped('harden')
 }
-if (!implemented.green) {
-  return stop('implement', `CI commands still fail: ${lastLines(implemented.commands)}`)
-}
-record('green', lastLines(implemented.commands))
 
-phase('Attack')
-const attacked = await agent(inputs('adversarial', plan), options('adversarial', 'adversarial', 'Attack'))
-if (!attacked) {
-  return stop('adversarial', "the agent didn't return")
+let aboveNit = []
+if (runs('review')) {
+  phase('Review')
+  const reviews = await parallel(LENSES[size].map((lens) => () =>
+    agent(`${inputs('review', plan, `review:${lens}`)}\n\nLens: ${lens}`, options('review', `review:${lens}`))))
+  if (reviews.some((review) => !review)) {
+    return stop('review', "a review agent didn't return")
+  }
+  const findings = reviews.flatMap((review) => review.findings)
+  aboveNit = findings.filter((finding) => finding.severity !== 'nit')
+  nits = findings.filter((finding) => finding.severity === 'nit')
+  record('review', `${findings.length} findings, ${aboveNit.length} above nit`)
+} else {
+  recordDropped('review')
 }
-if (!attacked.green) {
-  return stop('adversarial', 'CI commands fail after the new tests')
-}
-record('adv', `+${attacked.testsAdded} tests, ${attacked.bugsFixed.length} bugs fixed`)
 
 // A stage with nothing to do starts no agent and gets a `skip` record with the reason instead.
-// The plan comes before any code, so only at docs repo does its empty docs list skip the stage. At docs on the agent
-// always runs and returns a change or a reason.
-if (runs('docs') && docs === 'off') {
-  record('skip', 'docs: docs off')
-} else if (runs('docs') && docs === 'repo' && plan.docs.length === 0) {
-  record('skip', 'docs: no doc affected')
-} else if (runs('docs')) {
-  phase('Docs')
-  const documented = await agent(inputs('docs', plan), options('docs', 'docs', 'Docs'))
-  if (!documented) {
-    return stop('docs', "the agent didn't return")
-  }
-  // The commit guard takes a docs record that starts with `none:` as the reason for a commit without a doc change.
-  const changed = documented.docs.some((doc) => doc.change)
-  record('docs', changed
-    ? documented.docs.map((doc) => (doc.change ? `${doc.file} ${doc.change}` : `${doc.file} none: ${doc.none}`)).join(', ')
-    : `none: ${documented.docs.map((doc) => `${doc.file}: ${doc.none}`).join(', ')}`)
-}
-
-phase('Review')
-const reviews = await parallel(LENSES[args.size].map((lens) => () =>
-  agent(`${inputs('review', plan)}\n\nLens: ${lens}`, options('review', `review:${lens}`, 'Review'))))
-if (reviews.some((review) => !review)) {
-  return stop('review', "a review agent didn't return")
-}
-const findings = reviews.flatMap((review) => review.findings)
-const aboveNit = findings.filter((finding) => finding.severity !== 'nit')
-nits = findings.filter((finding) => finding.severity === 'nit')
-record('review', `${findings.length} findings, ${aboveNit.length} above nit`)
-
-if (aboveNit.length === 0) {
+if (!runs('fix')) {
+  recordDropped('fix')
+} else if (!runs('review')) {
+  record('skip', 'fix: no review')
+} else if (aboveNit.length === 0) {
   record('skip', 'fix: no findings')
 } else {
+  phase('Fix')
   const fixPrompt = `${inputs('fix', plan)}\n\nFindings:\n${JSON.stringify(aboveNit, null, 2)}`
-  const fixed = await agent(fixPrompt, options('fix', 'fix', 'Review'))
+  const fixed = await agent(fixPrompt, options('fix', 'fix'))
   if (!fixed) {
     return stop('fix', "the agent didn't return")
   }
   if (!fixed.green) {
-    return stop('fix', 'CI commands fail after the fixes')
+    return stop('fix', `CI commands fail after the fixes${reasonSuffix(fixed)}`)
   }
   const judged = fixed.fixed.length + fixed.rebutted.length
   if (judged < aboveNit.length) {
@@ -212,28 +385,4 @@ if (aboveNit.length === 0) {
   record('fix', `${fixed.fixed.length} fixed, ${fixed.rebutted.length} rebutted`)
 }
 
-if (runs('simplify')) {
-  phase('Polish')
-  const simplified = await agent(inputs('simplify', plan), options('simplify', 'simplify', 'Polish'))
-  if (!simplified) {
-    return stop('simplify', "the agent didn't return")
-  }
-  if (!simplified.green) {
-    return stop('simplify', 'CI commands fail after the cuts')
-  }
-  const removed = simplified.cuts.reduce((sum, cut) => sum + cut.linesBefore - cut.linesAfter, 0)
-  record('simplify', simplified.cuts.length
-    ? `${removed > 0 ? `-${removed}` : `+${-removed}`} lines, ${simplified.cuts.length} cuts`
-    : `none, checked ${simplified.checked}`)
-
-  const styled = await agent(inputs('style', plan), options('style', 'style', 'Polish'))
-  if (!styled) {
-    return stop('style', "the agent didn't return")
-  }
-  if (!styled.green) {
-    return stop('style', 'CI commands fail after formatting')
-  }
-  record('style', `format ${styled.format}, lint ${styled.lint}, brief ${styled.brief.passed}/${styled.brief.total}, sibling ${styled.siblings.length} files`)
-}
-
-return { status: 'done', records, nits }
+return result({ status: 'done' })

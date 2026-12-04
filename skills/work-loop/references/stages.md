@@ -3,31 +3,27 @@
 The size of a commit picks its stages. Each stage ends with a proof. Write that proof to the ledger as 1 line before you move on. The proof column below shows each record as `<stage>: <proof>`, and `ledger.js` takes the stage and the proof as separate arguments:
 
 ```bash
-node <skills>/work-loop/scripts/ledger.js add red "test_parses_empty_file: expected 0 but was 1"
+node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_file: expected 0 but was 1; passes: OK"
 ```
 
-`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs`, `skip` and `prose` records. At `docs on` a missing docs reason stops the commit, and only a `docs: none: <reason>` record counts there. [cycle.md](cycle.md) has who runs each stage and how a stopped commit goes on.
+`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs` and `prose` records. At `docs on` a missing docs reason stops the commit, and only a `docs: none: <reason>` record counts there. [cycle.md](cycle.md) has who runs each stage and how a stopped commit goes on.
 
 ## Stages per size
 
-| Stage | trivial | S | M | L |
+| Stage | trivial work | S | M | L |
 |---|---|---|---|---|
 | Slice plan (once per branch) | | | | yes |
 | State check | yes | yes | yes | yes |
-| Plan and research | | | agent | agent, in depth |
-| Red test | | yes | yes | yes |
-| Implement | yes | yes | yes | yes |
-| Attack tests | | | yes | yes |
-| Docs | driver | driver | agent | agent |
+| Plan and research | | | agent at scope `pr` | agent, in depth |
+| Build | opus agent | agent, also the docs | agent | agent |
+| Harden | | | attack, style, docs | attack, simplify, style, docs |
 | Review | | 1 agent | 1 agent | 4 agents |
 | Fix | | if findings | if findings | if findings |
-| Simplify | | | | yes |
-| House style | tools only | tools only | tools only | yes |
 | Driver verify | yes | yes | yes | yes |
 | Gate | yes | yes | yes | yes |
 | Record | yes | yes | yes | yes |
 
-trivial and S go by hand, with 1 read-only review agent for S. M and L run the `commit-cycle` workflow. "tools only" means CI's formatter and linter. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, docs at `docs off` or at `docs repo` when the plan lists no doc, the fixup round after a clean branch review. At `docs on` the docs agent always runs, because the plan comes before any code. A stage the size calls for that you or the user drop by choice gets the same record. Say in the gate which stage and why.
+At scope `pr` 1 run covers the whole PR ([cycle.md](cycle.md#scope)). Trivial work has no size: 1 opus agent makes the change and the doc change and ends with the closing chain ([cycle.md](cycle.md#trivial-work)). S, M and L run the `commit-cycle` workflow. S has no Harden, so its Build agent also makes the doc change. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage the size calls for that you or the user drop by choice gets the same record, through the `skip` argument of the workflow. Say in the gate which stage and why.
 
 ## What each stage does
 
@@ -36,14 +32,10 @@ trivial and S go by hand, with 1 read-only review agent for S. M and L run the `
 | Slice plan | Write the goal as 1 result someone can see ("the tool reads X and prints Y"), the rules for every commit and the commits in order, each with its size and first failing test. Also write down what's out of scope. For a new repo, suggest a readme, changelog, agents file, license and CI once. [slice-plan.md](slice-plan.md) has the form. The user says Go. | `slice: <path>, 5 commits` |
 | State check | Run `state.sh`. The tree doesn't have edits you didn't make. | `state: ok, 0 behind` |
 | Plan and research | Research the change and plan it before any code exists. [Brief](stage-briefs.md#plan) | `plan: 4 files, 6 tests, 3 sources` |
-| Red test | Write the failing tests of the plan and nothing else. [Brief](stage-briefs.md#red) | `red: <the failure line, word for word>` |
-| Implement | Write the least code that makes the red tests pass. [Brief](stage-briefs.md#implement) | `green: <the last line of each command>` |
-| Attack tests | A fresh agent writes tests that try to break the change and fixes the code when one fails. [Brief](stage-briefs.md#adversarial) | `adv: +9 tests, 2 bugs fixed` |
-| Docs | Update the docs the repo wants in the same commit, before the review sees the diff. [Brief](stage-briefs.md#docs) | `docs: changelog +1`, `docs: none: <reason>`, `skip: docs: no doc affected` or `skip: docs: docs off` |
-| Review | Read-only agents with no chat context: 1 works through the whole checklist, or 4 split it into correctness, design and reuse, tests and prose. [Brief](stage-briefs.md#review) | `review: 7 findings, 4 above nit`, or `review: inline, 7 findings` without agents |
+| Build | Write the failing tests of the plan first, then the least code that makes them pass. [Brief](stage-briefs.md#build) | `build: fails: <the failure line, word for word>; passes: <the last line of each command>` |
+| Harden | A fresh agent writes tests that try to break the change. Then a 2nd agent makes the cuts for L, the house style and the docs in 1 pass. [Brief](stage-briefs.md#harden) | `harden: +9 tests, 2 bugs fixed, 6 attacks survived; -41 lines, 3 cuts; format 0, lint 0, brief 14/14, sibling 3 files`, plus `docs: changelog +1` or `docs: none: <reason>` from the docs pass |
+| Review | Read-only agents with no chat context: 1 works through the whole checklist, or 4 split it into correctness, design and reuse, tests and prose. [Brief](stage-briefs.md#review) | `review: 7 findings, 4 above nit` |
 | Fix | Judge each finding above `nit`. Fix each real finding and rebut each wrong finding. [Brief](stage-briefs.md#fix) | `fix: 3 fixed, 1 rebutted` or `skip: fix: no findings` |
-| Simplify | Cut what can go from the diff, with both sizes for each cut. [Brief](stage-briefs.md#simplify) | `simplify: -41 lines` or `simplify: none` with what you checked |
-| House style | Run the formatter and the linter, then check the diff against the house brief and each sibling. [Brief](stage-briefs.md#style) | `style: format 0, lint 0, brief 14/14, sibling 3 files` |
 | Driver verify | Do this yourself. The staged paths match the plan, nothing foreign is staged, CI's commands pass and the end-to-end run works on the real thing. Read each result from a file with the whole output. | `verify: <the last line of each command>` |
 | Gate | Show the commit in the gate shape of SKILL.md, with the nits of the review. At `autonomy: auto`, commit without asking. | `gate: approved` or `gate: auto` |
 | Record | Commit and tick the commit in the plan. | `commit: a1b2c3d` |
@@ -62,7 +54,7 @@ The slice plan lets the branch review of SKILL.md find what a review of 1 commit
 
 ## A stretch on auto
 
-`autonomy: auto` skips the commit gate and the yes before the review agents. The review itself still runs. Everything else stays: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
+`autonomy: auto` skips the commit gate. The review itself still runs. Everything else stays: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
 
 - The permissions and safety rules of SKILL.md still apply: no downloads, installs, deletes, force pushes or posts in the user's name without a yes.
 - A design fork, an unreadable failure or a reserved decision stops only that item. Write it in the plan file for the user and go on with independent work. A public API break counts as a design fork.

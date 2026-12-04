@@ -10,7 +10,7 @@ This file covers fixes made before the PR is open and the commit order of a bran
 - Make the fixup with `git commit --fixup <sha>`. Present it at the commit gate with the commit it folds into. Its subject is the `fixup! <subject>` that git writes.
 - Write `fix: fixup of a1b2c3d, <finding>` to the ledger before the fixup is committed. A fixup of source with no doc change gets `docs: none: fixup of a1b2c3d` when the docs of the folded commit still fit, or the doc edit goes into the same fixup.
 - When the branch review finds nothing, there's no fixup round. Write `skip: fixup: no findings` to the ledger.
-- Stage agents can't commit, so for a finding of the branch review the fix agent stages the fix and you commit it as the fixup.
+- You fix a finding of the branch review yourself, test first, and commit it as the fixup. In a run of scope `pr`, the Harden and Fix agents commit their fixups themselves.
 - A plain "fix" commit already on the branch that repairs an earlier commit folds the same way. Put it in the reflow table under the commit it repairs.
 - Split a function that grew past a screen in its own refactor commit before adding to it.
 

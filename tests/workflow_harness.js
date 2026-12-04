@@ -2,8 +2,8 @@
 //
 // Reads 1 JSON object from stdin: `script` (the path), `args` and `replies`, which maps an agent label to what the
 // agent returns. A label missing from `replies` fails the call. A null reply stands for an agent that died.
-// Prints 1 JSON object: `meta`, `result`, `calls` (the prompt and options of each agent call), `phases`, `logs`
-// and `error`.
+// Prints 1 JSON object: `meta`, `result`, `calls` (the prompt and options of each agent call, and `parallel`, true
+// for a call started inside `parallel`), `phases`, `logs` and `error`.
 
 const fs = require('fs');
 
@@ -18,9 +18,10 @@ const calls = [];
 const phases = [];
 const logs = [];
 let currentPhase = null;
+let parallelDepth = 0;
 
 async function agent(prompt, options = {}) {
-    calls.push({ prompt, ...options, phase: options.phase || currentPhase });
+    calls.push({ prompt, ...options, phase: options.phase || currentPhase, parallel: parallelDepth > 0 });
     if (!Object.hasOwn(input.replies, options.label)) {
         throw new Error(`no reply for agent ${options.label}`);
     }
@@ -28,8 +29,12 @@ async function agent(prompt, options = {}) {
     return structuredClone(input.replies[options.label]);
 }
 
+// Each thunk runs up to its first await before the next one starts, so the agent calls inside it are counted.
 async function parallel(thunks) {
-    return Promise.all(thunks.map((thunk) => thunk().catch(() => null)));
+    parallelDepth++;
+    const running = thunks.map((thunk) => thunk().catch(() => null));
+    parallelDepth--;
+    return Promise.all(running);
 }
 
 async function pipeline(items, ...stages) {
