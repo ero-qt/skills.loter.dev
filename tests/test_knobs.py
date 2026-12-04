@@ -193,6 +193,54 @@ class Knobs(KnobsCase):
 
         self.assertIn("gated", self.prompt("auto off\nI'm back."))
 
+    # Auto mode covers 1 stretch of work in 1 repo. Work in another repo starts gated.
+    def test_auto_ends_in_another_repo(self):
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other, True)
+        subprocess.run(["git", "init", "-q"], cwd=other, env=self.env, check=True)
+        self.prompt("auto on")
+
+        self.assertIn("gated", self.show("--session", "one", cwd=other))
+        self.assertIn("auto", self.show("--session", "one"))
+
+    # The hook only gets its own folder. A folder outside any repo, like the parent of the checkout, belongs to no
+    # repo, so it never ends auto on either side.
+    def test_auto_stays_in_a_folder_outside_any_repo(self):
+        self.prompt("auto on")
+
+        self.assertIn("auto", self.show("--session", "one", cwd=self.outside))
+        self.prompt("fix the build", cwd=self.outside)
+        self.assertEqual(self.prompt_output, "")
+        self.assertIn("auto", self.show("--session", "one"))
+
+    def test_auto_said_outside_any_repo_stays_in_a_repo(self):
+        self.prompt("auto on", cwd=self.outside)
+
+        self.assertIn("auto", self.show("--session", "one"))
+
+    # A worktree belongs to the repo of its main checkout. The stretch goes on there.
+    def test_auto_stays_in_a_worktree_of_the_same_repo(self):
+        git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "Start"], cwd=self.repo, env=self.env, check=True)
+        worktree = os.path.join(tempfile.mkdtemp(), "side")
+        self.addCleanup(shutil.rmtree, os.path.dirname(worktree), True)
+        subprocess.run(git + ["worktree", "add", "-q", worktree], cwd=self.repo, env=self.env, check=True)
+        self.prompt("auto on")
+
+        self.assertIn("auto", self.show("--session", "one", cwd=worktree))
+
+    # The first prompt in the other repo prints that auto ended, once.
+    def test_prompt_in_another_repo_prints_the_knob_line(self):
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other, True)
+        subprocess.run(["git", "init", "-q"], cwd=other, env=self.env, check=True)
+        self.prompt("auto on")
+
+        self.assertEqual(self.prompt("fix the build", cwd=other), "auto ended: another repo\nknobs: terse full, gated")
+        self.prompt("fix the build", cwd=other)
+        self.assertEqual(self.prompt_output, "")
+        self.assertIn("gated", self.show("--session", "one"))
+
     def test_set_writes_the_repo_file(self):
         result = self.run_script("set", "issues", "never")
 

@@ -1,13 +1,14 @@
 // Saves and reads the knobs. A knob is a choice of the user about how the skills work, like the docs step.
 // The user file `knobs.json` in the plugin data folder has the user's defaults and the terse level.
-// The repo file `.git/work-loop/knobs.json` wins over it. Autonomy lasts for 1 session, so it goes in `session.json`
-// with the session id and never in a knobs file.
+// The repo file `.git/work-loop/knobs.json` wins over it. Autonomy lasts for 1 stretch of work in 1 repo, so it goes
+// in `session.json` with the session id and the repo, and never in a knobs file.
 //
 // Usage:
 //     node knobs.js prompt                    UserPromptSubmit hook: saves the knob phrases of the prompt.
 //                                             It prints the knobs in 1 line when the prompt changed one
 //                                             and the broken terse rules after a reply that broke some.
-//                                             Any other prompt prints nothing
+//                                             The first prompt in another repo ends auto mode and
+//                                             prints the knobs. Any other prompt prints nothing
 //     node knobs.js session                   SessionStart hook: prints the full terse rules and the knobs.
 //                                             After a compaction it also prints what to reload. After a
 //                                             compaction, a resume or a fork it prints the house brief
@@ -124,6 +125,20 @@ function repoFile(cwd) {
     return ledger && path.join(path.dirname(ledger), 'knobs.json');
 }
 
+// The git common dir stands for the repo, so a worktree counts as the repo of its main checkout. Outside a repo it's ''.
+function repoOf(cwd) {
+    const ledger = ledgerPath(cwd);
+    return ledger ? path.dirname(path.dirname(ledger)) : '';
+}
+
+// True when the saved autonomy belongs to this session but auto mode was turned on in another repo. A folder outside
+// any repo belongs to no repo, so it never counts as another repo.
+function autoInAnotherRepo(saved, { cwd, session }) {
+    const current = repoOf(cwd);
+    return Boolean(session) && saved.session === session && saved.autonomy === 'auto'
+        && Boolean(saved.repo) && Boolean(current) && saved.repo !== current;
+}
+
 // Drops the names and values a file can't set, so a broken file can't break the knob line.
 function known(values) {
     return Object.fromEntries(Object.entries(values)
@@ -140,7 +155,8 @@ function readKnobs({ dataDir, cwd, session }) {
     const repo = repoFile(cwd);
     const knobs = { ...readUserKnobs(dataDir), ...known(repo ? readJson(repo) : {}) };
     const saved = readJson(path.join(dataDir, 'session.json'));
-    if (session && saved.session === session && KNOBS.autonomy.values.includes(saved.autonomy)) {
+    if (session && saved.session === session && KNOBS.autonomy.values.includes(saved.autonomy)
+        && !autoInAnotherRepo(saved, { cwd, session })) {
         knobs.autonomy = saved.autonomy;
     }
 
@@ -152,7 +168,7 @@ function readKnobs({ dataDir, cwd, session }) {
 function saveKnobs(changes, { dataDir, cwd, session, user }) {
     for (const [name, value] of Object.entries(changes)) {
         if (name === 'autonomy') {
-            writeJson(path.join(dataDir, 'session.json'), { session: session || '', autonomy: value });
+            writeJson(path.join(dataDir, 'session.json'), { session: session || '', autonomy: value, repo: repoOf(cwd) });
             continue;
         }
 
@@ -212,7 +228,12 @@ function runPrompt(context, event) {
     const prompt = typeof event.prompt === 'string' ? event.prompt : '';
     const changes = findChanges(prompt);
     let slipped = '';
+    let ended = false;
     try {
+        if (autoInAnotherRepo(readJson(path.join(context.dataDir, 'session.json')), context)) {
+            endAuto(context);
+            ended = true;
+        }
         saveKnobs(changes, context);
         writeExplainFlag(context.dataDir, context.session, prompt);
         slipped = promptReminder(context.dataDir, context.session, readKnobs(context).terse);
@@ -220,7 +241,8 @@ function runPrompt(context, event) {
         // An unwritable file never fails the prompt.
     }
 
-    print('UserPromptSubmit', [Object.keys(changes).length ? knobLine(readKnobs(context)) : '', slipped]);
+    const changed = ended || Object.keys(changes).length;
+    print('UserPromptSubmit', [ended ? 'auto ended: another repo' : '', changed ? knobLine(readKnobs(context)) : '', slipped]);
 }
 
 function resumeLines(cwd) {

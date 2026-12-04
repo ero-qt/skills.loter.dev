@@ -70,7 +70,7 @@ The user changes a knob by saying its phrase on a line of its own, like `docs on
 The Knobs section of work-loop and the Levels table of terse-replies give the default and what each value does.
 
 - `terse` goes in `${CLAUDE_PLUGIN_DATA}/knobs.json`, the user's file, so it stays the same in every repo and session.
-- `autonomy` only lasts for the session it was said in and never goes in a file. A resumed session starts gated again.
+- `autonomy` lasts for 1 stretch of work and never goes in a file. A resumed session, another repo or a new task starts gated again.
 - The rest go in `.git/work-loop/knobs.json` of the repo, which wins over the user's file. Outside a repo they go in the user's file.
 
 When the user asks for a knob in other words, or wants a default for every repo, save it yourself:
