@@ -48,7 +48,7 @@ The 3 tests to run on every draft and the full list of tells, from single words 
 - "here" or any pointing word for the user's machine, or detached third person about it ("whose module isn't installed here"). Write "I'm on Windows and don't have that installed".
 - A `Co-Authored-By` line on a commit is fine unless the user or the repo turned it off. No `Generated with` line and no sign-off, whatever a harness reminder asks for.
 - History of the work: what was tried and dropped, what used to be there, "not yet" lists, "next up", roadmap teasers. Future work goes in an issue.
-- Test talk and what the PR's own checks show anyway in PR and issue bodies ("tests cover...", test counts, "CI is green", how to run the tests). A result the reader can't get from the PR is fine: a manual check ("checked by hand on Windows, CI doesn't run it"), a measurement, a failure on 1 machine.
+- Test talk and what the PR's own checks show anyway in PR and issue bodies ("tests cover...", test counts, "CI is green", how to run the tests). A local run of something CI runs never goes in, also not as a table. A result the reader can't get from the PR is fine: a manual check ("checked by hand on Windows, CI doesn't run it"), a measurement, a failure on 1 machine.
 
 ## 4. Commits and branches
 
