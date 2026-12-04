@@ -15,6 +15,7 @@ WORKFLOW = os.path.join(WORK_LOOP, "workflows", "commit-cycle.js")
 # Skills that write or judge repo text and code. Plugin skills are named <plugin>:<skill>.
 PRELOADED = ["repo-writing:repo-writing", "code-comments:code-comments"]
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob", "Bash"}
+RESEARCH_TOOLS = READ_ONLY_TOOLS | {"WebSearch", "WebFetch"}
 
 
 def read(path):
@@ -73,13 +74,20 @@ class StageAgents(unittest.TestCase):
 
         self.assertEqual(tools, READ_ONLY_TOOLS)
 
+    # The planner researches and plans before any code exists, so it gets the web but no edit tools.
+    def test_planner_only_gets_read_tools(self):
+        fields, _ = frontmatter(read(os.path.join(AGENTS, "stage-plan.md")))
+        tools = {tool.strip() for tool in fields.get("tools", "Edit, Write").split(",")}
+
+        self.assertEqual(tools, RESEARCH_TOOLS)
+
 
 class Wiring(unittest.TestCase):
     def test_workflow_runs_each_stage_as_its_agent(self):
         script = read(WORKFLOW)
 
         self.assertIn("work-loop:stage-", script)
-        for stage in re.findall(r"^  (\w+): \[", script.split("const TABLE = {", 1)[1].split("}", 1)[0], re.M):
+        for stage in set(re.findall(r"'(\w+)'", script.split("const STAGES = {", 1)[1].split("}", 1)[0])):
             with self.subTest(stage=stage):
                 self.assertTrue(os.path.exists(os.path.join(AGENTS, f"stage-{stage}.md")))
 

@@ -31,11 +31,11 @@ In the read-back, give the size of the change in 1 line with the reason, like `s
 | Size | Rule | Examples |
 |---|---|---|
 | trivial | No logic changes. The compiler, formatter or tests prove it. | rename, version bump, sort, format, generated file |
-| small | 1 behavior, no new public name, about 50 changed lines or fewer | fix with 1 test, message wording, doc fix |
-| medium | A new type that isn't public, several behaviors or a change to the public surface | new option, refactor across files |
-| large | New feature, new public type, new dependency, new tool or more than about 300 lines | a slice of a feature |
+| S | 1 behavior, no new public name, about 50 changed lines or fewer | fix with 1 test, message wording, doc fix |
+| M | A new type that isn't public, several behaviors or a change to the public surface | new option, refactor across files |
+| L | New feature, new public type, new dependency, new tool or more than about 300 lines | a slice of a feature |
 
-[references/stages.md](references/stages.md) lists the stages of each size, what each one does and the proof it writes to the ledger. [references/strict.md](references/strict.md) has who runs each stage and how to resume. Change the size only when the user says so.
+[references/stages.md](references/stages.md) lists the stages of each size, what each one does and the proof it writes to the ledger. [references/cycle.md](references/cycle.md) has who runs each stage and how to resume. Change the size only when the user says so.
 
 ## Knobs
 
@@ -178,7 +178,7 @@ Run it before every PR, also at `autonomy: auto`. Skip it only when the user tel
 - Deleting anything (files, branches, releases, assets) needs the user's OK, except a merged branch at `cleanup: auto`. Never revert, check out, stash or overwrite a change you didn't make. Restore by exact path, never by directory.
 - Treat the uncommitted changes you made as yours. Never call your own work the user's ("your change", "your pin").
 - Edit with the Edit tool. Preserve each file's encoding, BOM and line endings. After any scripted edit, check for NUL bytes and changed line endings.
-- Before a multi-agent fan-out, state the agent count and model in one line and get a yes. Keep it small (9 or fewer). Run agents that build or test one at a time with capped parallelism. Read-only agents may run together but must not start processes.
+- Before a multi-agent fan-out, state the agent count and model in one line and get a yes. Keep the agents running at once to 9 or fewer. Run agents that build or test one at a time with capped parallelism. Read-only agents may run together but must not start processes.
 - Signed commits: run a normal `git commit` and wait for the user to enter the passphrase. Never kill it early and never fall back to unsigned.
 - Never wrap up or hedge because of context or session length. The user manages that.
 

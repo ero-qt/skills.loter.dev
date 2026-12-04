@@ -4,29 +4,29 @@ How the stages of [stages.md](stages.md) run, who writes their records and how a
 
 ## Who does what
 
-You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. Stage agents run the rest: plan and research, red test, implement, adversarial tests, simplify, house style, docs, review and fix. [stage-briefs.md](stage-briefs.md) has the brief of each one.
+You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. For an M or L commit, stage agents run the rest: plan and research, red test, implement, attack tests, docs, review and fix, and for L also simplify and house style. For an S commit you run the stages yourself and only the review is an agent. [stage-briefs.md](stage-briefs.md) has the brief of each one.
 
 Pick how the agents run by what the session has:
 
 | The session has | How the stages run |
 |---|---|
-| The Workflow tool | 1 run of the plugin's `commit-cycle` workflow per commit, as `/work-loop:commit-cycle`. Pass it `subject`, `size`, `loop` set to `standard`, `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `models` with `plan`, `review` and `impl`, and your `plan` for a medium commit. It runs the agents of the size in order, with the review agents at the same time, and returns `status` and the `records`. A stop also returns the `stage` and the `reason`. |
+| The Workflow tool | 1 run of the plugin's `commit-cycle` workflow per M or L commit, as `/work-loop:commit-cycle`. Pass it `subject`, `size`, `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base` and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate. A stop also returns the `stage` and the `reason`. It stops at once for S and trivial. |
 | Subagents | 1 subagent per stage, as the plugin's `work-loop:stage-<stage>` agent when it's there, in the order of the table in stages.md, each with its brief and the inputs of "Every stage". The review agents of 1 commit run at the same time. |
 | No subagents | You do each stage yourself, in the same order. The review is a reread of the diff with [review-checklist.md](review-checklist.md). |
 
-Pass each agent its model by name. Plan and research and review use `review-model`, the rest use `work-model`.
+Pick the model of each role from what the session offers and say both in the path line of the read-back: the strongest model at low effort for plan and review, a cheaper strong model for the work. The `review-model` and `work-model` knobs override the pick. Pass each agent its model by name. Plan and review agents are always read-only.
 
-The size line of the read-back is the yes for the stage agents of each commit, so don't ask again per commit.
+The size and path line of the read-back is the yes for the stage agents of each commit, so don't ask again per commit.
 
 ## Records
 
-Write 1 ledger record per stage with `ledger.js add`, in order, from what the agent returned. The proof column of stages.md gives the stage and the text. The record is the proof, so don't write it before the stage is done.
+Write 1 ledger record per stage with `ledger.js add`, in order, from what the agent returned. The proof column of stages.md has the stage and the text. The record is the proof, so don't write it before the stage is done.
 
-The first large commit of a branch writes a record for each of the 14 stages. Later commits skip `slice`. A stage that doesn't run for the size doesn't write anything.
+The first L commit of a branch writes a record for each of the 14 stages. Later commits skip `slice`. A stage that doesn't run for the size doesn't write a stage record. When the size calls for it and it still doesn't run, write a `skip` record.
 
 ## Stops
 
-A stage that can't reach its proof stops the cycle. That happens when the red test passes on its first run, when a CI command still fails after implement, adversarial, simplify or fix, or when an agent doesn't return. Don't run the next stage. Fix the cause or show the user the stage, the reason and the last log lines.
+A stage that can't reach its proof stops the cycle. That happens when the red test passes on its first run, when a CI command still fails after implement, the attack tests, fix, simplify or house style, or when an agent doesn't return. Don't run the next stage. Fix the cause or show the user the stage, the reason and the last log lines.
 
 To run the stopped stage again, relaunch the workflow with `resumeFromRunId` and a resume note for that stage. Without the note the saved result comes back and the run stops at the same place.
 
@@ -45,4 +45,4 @@ Claude Code asks before the Write and Edit tools or a shell redirect change a fi
 
 ## Cost
 
-A large commit runs up to 11 agents.
+An L commit runs up to 12 agents and an M commit up to 7. An S commit runs 1 review agent.

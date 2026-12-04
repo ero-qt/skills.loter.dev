@@ -6,7 +6,7 @@ Each section is the brief of 1 stage agent. The `commit-cycle` workflow starts t
 
 The driver gives every stage agent these inputs:
 
-- The commit subject and its size.
+- The commit subject and its size, M or L.
 - The spec: the task in the user's words or the path of the issue or plan it comes from.
 - The path of the house brief. Read it before anything else and follow every line of it.
 - The commit plan, once the plan stage or the driver has one.
@@ -29,6 +29,8 @@ Research the change and plan it before any code exists.
 2. Look for a maintained package, a standard file format or an existing tool that does the job. Give the size in lines of using it and of writing it by hand. Search the official docs and the issue trackers, and papers or talks when the problem is deep. Note the date of each source.
 3. Settle the public shape: names, parameters in a sensible order and what each returns.
 4. List the failing tests in the order you'd write them, each with the fact it pins.
+
+At M, steps 1, 3 and 4 are enough, with a short search for step 2. At L, do every step in full: read the prior art, propose the design and say why it beats the other ways you found.
 
 Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks` and `research` (each with `source`, `date` and `finding`). The research list is never empty, and "searched X, didn't find anything" counts as an entry.
 
@@ -54,7 +56,7 @@ Return `green` (true when every command passed), `commands` (each with `command`
 
 ## adversarial
 
-Write tests for what's most likely wrong with the staged change. You didn't write the code, so don't trust it.
+Write tests that try to break the staged change. You didn't write the code, so don't trust it. Don't start a review agent.
 
 - Try empty, huge and odd input, order, partial state and every way the code can fail.
 - Add a test for each rule of the spec that doesn't have one yet.
@@ -62,9 +64,39 @@ Write tests for what's most likely wrong with the staged change. You didn't writ
 
 Return `testsAdded`, `bugsFixed` (each with `test` and `fix`) and `green`.
 
+## docs
+
+This stage runs before the review, because the reviewers read the docs too. Check whether the repo wants docs in the same commit, through its agents file, its contributing rules or an existing changelog. Then go through the changelog, the readme, the agents file and the package metadata, and change what the commit calls for. A change to something not released yet edits the existing `Unreleased` entry.
+
+Return `docs`, 1 entry per file with `file` and either `change` or `none` with the reason.
+
+## review
+
+Review the staged diff and change nothing. Don't edit or stage anything and don't run anything that writes files or takes long. You only get the diff, the spec and the plan, not the chat.
+
+The prompt gives your lens:
+
+- `correctness`: the diff against the spec, with an input that shows each bug. Work through "Correctness" and "Parity and siblings" of [review-checklist.md](review-checklist.md).
+- `design`: design and reuse. Work through "Design", "Reuse" and "Shape" of the checklist.
+- `tests`: whether the tests prove the claims and the run proves the tests. Work through "Claims" and "Verification" of the checklist.
+- `prose`: every added comment, name, message, doc line and the commit subject, by repo-writing and code-comments. Work through "Prose" of the checklist.
+- `all`: every item of [review-checklist.md](review-checklist.md). Also run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` and the commit subject through its `--text` option. Each hard finding is a `prose` finding.
+
+Return `verdict` (1 line) and `findings`, each with `severity` (`bug`, `design`, `prose` or `nit`), `location`, `finding` and `trigger` (the input or line that shows it).
+
+## fix
+
+Go through the review findings above `nit` 1 by 1 and judge each on its merits. Every finding ends up in `fixed` or in `rebutted`, also when 2 findings are the same problem. Don't turn a finding into a follow-up. Nits don't come to you: the driver shows them in the gate.
+
+- A real finding gets fixed, with a test first when it changes behavior.
+- A wrong finding gets rebutted, with 1 line on why.
+- Run the CI commands and the prose check again and stage by path.
+
+Return `fixed` (each with `finding` and `change`), `rebutted` (each with `finding` and `why`) and `green`.
+
 ## simplify
 
-Look at the staged diff for anything that can go.
+Runs after the fix round. Look at the staged diff for anything that can go.
 
 - A wrapper or helper with 1 caller.
 - An option nobody asked for.
@@ -84,32 +116,3 @@ Bring the staged diff in line with the repo's own style.
 3. Compare each touched part with its sibling: same names, same order, same layout.
 
 Return `format` and `lint` (the exit code of each), `brief` (`passed` and `total`), `siblings` (the files you compared) and `green`.
-
-## docs
-
-Check whether the repo wants docs in the same commit, through its agents file, its contributing rules or an existing changelog. Then go through the changelog, the readme, the agents file and the package metadata, and change what the commit calls for. A change to something not released yet edits the existing `Unreleased` entry.
-
-Return `docs`, 1 entry per file with `file` and either `change` or `none` with the reason.
-
-## review
-
-Review the staged diff and change nothing. Don't edit or stage anything and don't run anything that writes files or takes long. You only get the diff, the spec and the plan, not the chat.
-
-The prompt gives your lens:
-
-- `correctness`: the diff against the spec, with an input that shows each bug. Work through "Claims", "Correctness", "Parity and siblings" and "Verification" of [review-checklist.md](review-checklist.md).
-- `design`: work through "Design", "Reuse" and "Shape" of the checklist.
-- `prose`: every added comment, name, message, doc line and the commit subject, by repo-writing and code-comments. Work through "Prose" of the checklist.
-- `all`: every item of [review-checklist.md](review-checklist.md).
-
-Return `verdict` (1 line) and `findings`, each with `severity` (`bug`, `design`, `prose` or `nit`), `location`, `finding` and `trigger` (the input or line that shows it).
-
-## fix
-
-Go through the review findings above `nit` 1 by 1 and judge each on its merits. Every finding ends up in `fixed` or in `skipped`, also when 2 findings are the same problem.
-
-- A real finding gets fixed, with a test first when it changes behavior.
-- A wrong finding gets skipped, with 1 line on why.
-- Run the CI commands and the prose check again and stage by path.
-
-Return `fixed` (each with `finding` and `change`), `skipped` (each with `finding` and `why`) and `green`.

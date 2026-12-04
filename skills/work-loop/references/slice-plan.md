@@ -1,6 +1,6 @@
 # Slice plan
 
-A slice plan comes before the first commit of a large change. Show it to the user and wait for `Go?`. At `autonomy: auto`, write `gate: auto` in the ledger instead. Keep the plan in a file when the work runs long or the user is away, in the place where the user keeps plans, and write its path in the `slice` record. When there isn't a place yet, ask in the read-back. Don't put it under `.git`, because Claude Code asks before it writes a file there and the question stops a run while the user is away.
+A slice plan comes before the first commit of an L change. Show it to the user and wait for `Go?`. At `autonomy: auto`, write `gate: auto` in the ledger instead. Keep the plan in a file when the work runs long or the user is away, in the place where the user keeps plans, and write its path in the `slice` record. When there isn't a place yet, ask in the read-back. Don't put it under `.git`, because Claude Code asks before it writes a file there and the question stops a run while the user is away.
 
 ## Form
 
