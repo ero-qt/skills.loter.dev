@@ -124,7 +124,7 @@ The Check column lists the rules of `scripts/prose_check.py` and the Vale rules 
 |---|---|---|---|---|
 | Hedge stack | It covers itself instead of answering. | "may potentially help in some cases" | "helps when the cache is cold", or "untested" | `hedge stack` |
 | Validation and praise | It's left over from chat. | "You're right, the claim was wrong.", "Good catch" | "Whoops, I had that backwards.", or answer the point | `validation`, `praise for the reviewer` |
-| Teaching tone | Messages and docs tell the reader what to do next when they can guess it. | "Please ensure that the path exists.", "X requires Y, so install it and try again." | "X requires Y." | `teaching tone` |
+| Teaching tone | Messages and docs tell the reader what to do next when they can guess it. 1 short clause for what they can't guess is fine. | "Please ensure that the path exists.", "X requires Y, so install it and try again." | "X requires Y." | `teaching tone` |
 | Exclamation on a claim | Emphasis a person doesn't use for a fact. A greeting like "Hey!" is fine. | "This makes it much faster!" | "This makes it about 2 times faster." | `exclamation mark` |
 | Dash or semicolon stand-in | Models use these far more than people do. | `the scan — which ...`, `the scan; it ...`, `the scan -- it` | 2 sentences, or a plain clause | `em or en dash`, `double hyphen used as a dash`, `spaced hyphen used as a dash`, `semicolon in prose` |
 | Markup decoration | Headings and bold far beyond what a short body needs. | "- **Performance:** ...", "## Big Heading In Title Case", `*` bullets | plain bullets with `-`, `###` at most in a PR or issue, sentence case | `bold label bullet`, `Title Case heading`, `heading bigger than h3`, `MD004` and `MD036` of markdownlint |

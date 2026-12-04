@@ -14,8 +14,8 @@ Paths like `<skills>/work-loop/...` start at the folder above this skill's base 
 | Work | Skill |
 |---|---|
 | Chat replies | terse-replies |
-| Commits, PRs, issues, review replies, readmes, changelogs | repo-writing |
-| Code, names, comments, log lines, error messages | code-comments |
+| Commits, PRs, issues, review replies, readmes, changelogs, error messages and UI text | repo-writing |
+| Code, names, comments, log lines, tests | code-comments |
 | The order of a repo task, its gates and its commits | work-loop |
 
 Most tasks need more than 1. A commit follows work-loop for the steps, code-comments for the code and repo-writing for the subject. The reply that shows it follows terse-replies.

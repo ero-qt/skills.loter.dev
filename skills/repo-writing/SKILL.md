@@ -1,6 +1,6 @@
 ---
 name: repo-writing
-description: "Use before drafting anything that lands on a repository or outlives the chat: commit messages, PR and issue titles and bodies, review replies, issue comments, READMEs, docs, changelogs, release notes. Researches the repo's house style and templates first, then writes as the user speaking (plain words, natural full sentences), with the banned phrasings swept out and a prose check run before showing. Not for code comments (code-comments) or chat replies (terse-replies)."
+description: "Use before drafting anything that lands on a repository or outlives the chat: commit messages, PR and issue titles and bodies, review replies, issue comments, READMEs, docs, changelogs, release notes, and the text a program shows its users (error messages, labels, help). Researches the repo's house style and templates first, then writes as the user speaking (plain words, natural full sentences), with the banned phrasings swept out and a prose check run before showing. Not for code comments (code-comments) or chat replies (terse-replies)."
 ---
 
 # Repo writing
@@ -112,7 +112,14 @@ Defaults when the house doesn't have a stronger convention:
 
 The shape in order, commands, tables, prerequisites, notes and a reworked example are in [references/readme.md](references/readme.md). Read it before writing a readme.
 
-## 10. Markdown mechanics
+## 10. Text the program shows
+
+Error messages, labels, command help and other UI text are writing, so the voice rules above apply to them. Code comments and log lines follow code-comments.
+
+- An error message says what failed and why, with the input's names and values in single quotes, as short as the platform's own messages: "'timeout' must be between 1 and 600 seconds, got '0'." When the reader can't tell what it means for them or what to do, add 1 short clause for that: "Can't save 'notes.md' because the disk is full. Your changes are still in the editor." Never a lecture, never "please" and never a step they can guess.
+- A label is the name of the thing. No description or tag line under it and no "Optional". Show state through behavior, like a disabled button or a filled-in default.
+
+## 11. Markdown mechanics
 
 - One line per paragraph. Never hard-wrap prose in PRs, issues or READMEs.
 - In PR, issue and comment bodies, `###` is the biggest heading and a short body has none. Files keep their format's headings (a README's `#` title, a changelog's `##` versions). Headings in sentence case, never bold used as a heading.
@@ -124,7 +131,7 @@ The shape in order, commands, tables, prerequisites, notes and a reworked exampl
 - No comma before "and" or "or" unless it ends a real list of three or more. No ", and" chains.
 - A closing ask or wrap-up sentence goes in its own paragraph.
 
-## 11. Before showing a draft
+## 12. Before showing a draft
 
 Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder that holds these skills, one level above the base directory shown when a skill loads. Run Python scripts with `python3` (`python` on Windows).
 
