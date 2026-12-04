@@ -54,19 +54,25 @@ trivial and S go by hand, with 1 read-only review agent for S. M and L run the `
 
 ## Research
 
-- Read the code the change touches and its tests. Read the actual code of any reference implementation before describing or planning a mechanism, even in a one-line answer. If what you would write doesn't have a counterpart in the code, ask instead of inventing it.
-- Look for an existing API, base type or helper before adding one (`rg` for the concept, the repo's own base classes, the user's reference repos).
-- Read the house style: `CONTRIBUTING*`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE*`, `.editorconfig`, linter and analyzer config, the CI workflow files (for the exact commands CI runs), `git log --format=%s -30`, recent merged PR titles and bodies. A new project with no precedent follows the language's or the industry's standard.
-- Read the repo's planning or agent docs (`AGENTS.md`, `CLAUDE.md`, decision logs) alongside the code, never instead of it. Notes written down from the user's offhand comments are context, not law. The user's current words win.
+Look for each of these, in this order, before the plan:
+
+1. Prior art: an older version, the user's own earlier attempts and reference repos, one or two known implementations. When a recognized model exists, follow it instead of reinventing beside it. When the repo already has a precedent for this kind of change, follow it without asking the maintainers first. Before you change behavior that exists elsewhere, read that prior art first. Read the actual code of any reference implementation before describing or planning a mechanism, even in a one-line answer. If what you would write doesn't have a counterpart in the code, ask instead of inventing it.
+2. Sibling code: the code the change touches, its tests and its callers, and an existing API, base type or helper before adding one (`rg` for the concept, the repo's own base classes).
+3. Packages: a maintained package or an existing tool beats hand-written code. Search the package registry before you wrap a CLI or write a parser.
+4. Platform APIs: the standard library, the OS or the runtime may already do it.
+5. Docs: the library's docs, then the house style: `CONTRIBUTING*`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE*`, `.editorconfig`, linter and analyzer config, the CI workflow files (for the exact commands CI runs), `git log --format=%s -30`, recent merged PR titles and bodies. A new project with no precedent follows the language's or the industry's standard. Read the repo's planning or agent docs (`AGENTS.md`, `CLAUDE.md`, decision logs) alongside the code, never instead of it. Notes written down from the user's offhand comments are context, not law. The user's current words win.
+6. Open PRs and issues that touch the same code, from the state check.
+
+While you research:
+
 - Measure instead of guessing. One quick test settles a suspected cause faster than reading. Before filing a bug from a symptom, trace the symptom back to its first wrong value. Before claiming something is missing, check whether the code, the disk or the reference already has it.
 - Verify every factual claim (what is merged, released, built, what an API does) before stating it.
-- A package, a platform API or an existing tool beats hand-written code. Search the package registry before you wrap a CLI or write a parser.
 - When you port code, don't copy it. Read every file of the source first and map what depends on what. Then propose the design. A hack doesn't stay just because the source had it. When dropping it changes behavior, ask first.
 - Rebuild outdated build output in full. Don't patch it.
 
 ## End of the branch
 
-The slice plan lets the review of SKILL.md §7 find what a review of 1 commit can't, like siblings that drifted apart, a type that lost its user or docs that match commit 2 but not commit 5.
+The slice plan lets the branch review of SKILL.md find what a review of 1 commit can't, like siblings that drifted apart, a type that lost its user or docs that match commit 2 but not commit 5.
 
 ## A stretch on auto
 

@@ -32,7 +32,7 @@ To run the stopped stage again, relaunch the workflow with `resumeFromRunId` and
 
 ## House brief
 
-Keep the house rules of a repo in `$(git rev-parse --git-common-dir)/work-loop/house.md`, 60 lines or fewer. Write it at the slice plan of the first branch, from the agents file, the editor and linter config, the CI commands, the corrections the user made in this repo and the defaults of these skills. When the agents file bans commit trailers, run `set trailers off` of the work-ethic knob script while you write the brief. Every stage agent gets its path, and the house style stage checks the diff against it line by line.
+Keep the house rules of a repo in `$(git rev-parse --git-common-dir)/work-loop/house.md`, 60 lines or fewer. Write it at the setup step of SKILL.md, from the agents file, the editor and linter config, the CI commands, the corrections the user made in this repo and the defaults of these skills. When the agents file bans commit trailers, run `set trailers off` of the work-ethic knob script while you write the brief. Every stage agent gets its path, and the house style stage checks the diff against it line by line.
 
 Claude Code asks before the Write and Edit tools or a shell redirect change a file under `.git`, so write the brief while the user can answer. When the user corrects something, add the line to the brief in the same turn. After a compaction, read the brief before you ask the user anything about the repo.
 
