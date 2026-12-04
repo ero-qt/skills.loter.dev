@@ -12,8 +12,8 @@ export const meta = {
   ],
 }
 
-// args: subject, size (M or L), spec, houseBrief, briefs (path of stage-briefs.md), ci (commands), base,
-// models ({review, work}, each {model, effort}) and resumeNotes ({<stage>: note} for each stage that stopped).
+// args: subject, size (M or L), docs (the docs knob: repo, on or off), spec, houseBrief, briefs (path of stage-briefs.md),
+// ci (commands), base, models ({review, work}, each {model, effort}) and resumeNotes ({<stage>: note} for each stage that stopped).
 // Returns {status, records, nits} plus {stage, reason} on a stop. The driver shows the nits in the gate.
 // The script can't write files, so the driver writes each record to the ledger.
 
@@ -37,6 +37,7 @@ const SCHEMAS = {
     publicShape: text,
     tests: list(object({ name: text, pins: text })),
     risks: list(text),
+    docs: list(text),
     research: filled(object({ source: text, date: text, finding: text })),
   }),
   red: object({ command: text, tests: list(text), assertion: text }),
@@ -115,6 +116,10 @@ const models = args.models || {}
 if (!Object.hasOwn(STAGES, args.size)) {
   return stop('start', `size ${args.size} doesn't run the commit cycle. Only M and L do, S and trivial go by hand`)
 }
+const docs = args.docs || 'repo'
+if (!['repo', 'on', 'off'].includes(docs)) {
+  return stop('start', `docs ${docs} isn't one of repo, on, off`)
+}
 if (!Array.isArray(args.ci) || args.ci.length === 0) {
   return stop('start', 'no CI commands to run')
 }
@@ -158,7 +163,14 @@ if (!attacked.green) {
 }
 record('adv', `+${attacked.testsAdded} tests, ${attacked.bugsFixed.length} bugs fixed`)
 
-if (runs('docs')) {
+// A stage with nothing to do starts no agent and gets a `skip` record with the reason instead.
+// The plan comes before any code, so only at docs repo does its empty docs list skip the stage. At docs on the agent
+// always runs and returns a change or a reason.
+if (runs('docs') && docs === 'off') {
+  record('skip', 'docs: docs off')
+} else if (runs('docs') && docs === 'repo' && plan.docs.length === 0) {
+  record('skip', 'docs: no doc affected')
+} else if (runs('docs')) {
   phase('Docs')
   const documented = await agent(inputs('docs', plan), options('docs', 'docs', 'Docs'))
   if (!documented) {
@@ -183,7 +195,7 @@ nits = findings.filter((finding) => finding.severity === 'nit')
 record('review', `${findings.length} findings, ${aboveNit.length} above nit`)
 
 if (aboveNit.length === 0) {
-  record('fix', 'none, 0 findings above nit')
+  record('skip', 'fix: no findings')
 } else {
   const fixPrompt = `${inputs('fix', plan)}\n\nFindings:\n${JSON.stringify(aboveNit, null, 2)}`
   const fixed = await agent(fixPrompt, options('fix', 'fix', 'Review'))

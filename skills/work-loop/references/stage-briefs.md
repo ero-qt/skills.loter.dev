@@ -4,7 +4,7 @@ Each section is the brief of 1 stage agent. The `commit-cycle` workflow starts t
 
 ## Every stage
 
-The driver gives every stage agent these inputs:
+The driver passes every stage agent these inputs:
 
 - The commit subject and its size, M or L.
 - The spec: the task in the user's words or the path of the issue or plan it comes from.
@@ -32,7 +32,7 @@ Research the change and plan it before any code exists.
 
 At M, steps 1, 3 and 4 are enough, with a short search for step 2. At L, do every step in full: read the prior art, propose the design and say why it beats the other ways you found.
 
-Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks` and `research` (each with `source`, `date` and `finding`). The research list is never empty, and "searched X, didn't find anything" counts as an entry.
+Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks`, `docs` (the changelog, readme, agents file or package metadata the change affects, empty when none) and `research` (each with `source`, `date` and `finding`). The research list is never empty, and "searched X, didn't find anything" counts as an entry.
 
 ## red
 
@@ -40,7 +40,7 @@ Write the failing tests of the plan and nothing else.
 
 1. Write the tests in their own edit. When the code they call doesn't exist yet, add a stub that compiles and does nothing, because a compile error isn't a red test.
 2. Run the narrow test command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
-3. A test that passes on its first run doesn't pin anything. Rewrite it until it fails for the reason the plan gives.
+3. A test that passes on its first run doesn't pin anything. Rewrite it until it fails for the reason in the plan.
 
 Return `command`, `tests` and `assertion`: the failure line from the log, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`. When no test fails for the planned reason, return an empty `assertion` and the commit stops there.
 
@@ -84,7 +84,7 @@ Return `docs`, 1 entry per file with `file` and either `change` or `none` with t
 
 Review the staged diff and change nothing. Don't edit or stage anything and don't run anything that writes files or takes long. You only get the diff, the spec and the plan, not the chat.
 
-The prompt gives your lens:
+The prompt names your lens:
 
 - `correctness`: the diff against the spec, with an input that shows each bug. Work through "Correctness" and "Parity and siblings" of [review-checklist.md](review-checklist.md).
 - `design`: design and reuse. Work through "Design", "Reuse" and "Shape" of the checklist.

@@ -351,6 +351,30 @@ class CommitGuard(unittest.TestCase):
 
         self.assert_denied(self.guard("git commit -C a1b2c3d"), "docs")
 
+    # At docs repo the commit cycle skips the docs stage when the plan lists no doc. Its skip record is the reason.
+    def test_skip_record_of_the_docs_stage_clears_the_docs_warning_at_docs_repo(self):
+        self.stage("CHANGELOG.md", "# Changelog\n")
+        self.git("commit", "-q", "-m", "Add changelog")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("skip", "docs: no doc affected")
+
+        self.assertIsNone(self.guard())
+
+    # At docs on the docs agent always runs and only its `docs: none: <reason>` record counts.
+    def test_skip_record_of_the_docs_stage_doesnt_clear_the_docs_check_at_docs_on(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("skip", "docs: no doc affected")
+
+        self.assert_denied(self.guard(), "docs")
+
+    def test_skip_record_of_another_stage_doesnt_clear_the_docs_check(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("skip", "fix: no findings")
+
+        self.assert_denied(self.guard(), "docs")
+
     def test_ledger_record_without_a_reason_doesnt_count(self):
         self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")

@@ -35,7 +35,7 @@ In the read-back, give the size and the path in 1 line with the reason, like `si
 | M | Several behaviors, a new type that isn't public or a change to the public surface | Commit cycle: plan, test first, attack tests, 1 review, fix |
 | L | New feature, new public type, new dependency, new tool or more than about 300 lines | Full commit cycle: plan in depth, test first, attack tests, docs, 4 reviewers, fix, simplify, house style |
 
-Put the models in the path line. Plan and review run on the strongest model the session offers, at low effort, and the work on a cheaper strong model. The `review-model` and `work-model` knobs override. When a stage of the path doesn't run, say which and why in the gate and write `skip: <stage>: <reason>` to the ledger. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) who runs them.
+Put the models in the path line. Plan and review run on the strongest model the session offers, at low effort, and the work on a cheaper strong model. The `review-model` and `work-model` knobs override. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) who runs them.
 
 ## Knobs
 
@@ -178,7 +178,7 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 - Edit with the Edit tool. Preserve each file's encoding, BOM and line endings. After any scripted edit, check for NUL bytes and changed line endings.
 - Before a multi-agent fan-out, state the agent count and model in one line and get a yes. Keep the agents running at once to 9 or fewer. Run agents that build or test one at a time with capped parallelism. Read-only agents may run together but must not start processes.
 - Signed commits: run a normal `git commit` and wait for the user to enter the passphrase. Never kill it early and never fall back to unsigned.
-- Never wrap up or hedge because of context or session length. The user manages that.
+- Never wrap up or hedge because of context or session length.
 
 ## Corrections
 

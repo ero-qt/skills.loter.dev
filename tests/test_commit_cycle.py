@@ -18,6 +18,7 @@ NODE = shutil.which("node") or "node"
 ARGS = {
     "subject": "Add a parser for config files",
     "size": "L",
+    "docs": "repo",
     "spec": "The tool reads a config file and prints the merged settings.",
     "houseBrief": "/repo/.git/work-loop/house.md",
     "briefs": "/skills/work-loop/references/stage-briefs.md",
@@ -34,6 +35,7 @@ PLAN = {
     "publicShape": "parse(text) -> dict",
     "tests": [{"name": "test_empty_file", "pins": "an empty file gives no settings"}],
     "risks": [],
+    "docs": ["CHANGELOG.md"],
     "research": [{"source": "https://docs.python.org/3/library/tomllib.html", "date": "2026-11-16",
                   "finding": "tomllib parses TOML, 0 lines by hand"}],
 }
@@ -82,6 +84,10 @@ def stages(output):
 
 def proof(output, stage):
     return next(record["proof"] for record in output["result"]["records"] if record["stage"] == stage)
+
+
+def skips(output):
+    return [record["proof"] for record in output["result"]["records"] if record["stage"] == "skip"]
 
 
 def call(output, label):
@@ -137,15 +143,55 @@ class Stages(unittest.TestCase):
                 self.assertIn("by hand", output["result"]["reason"])
                 self.assertEqual(output["calls"], [])
 
-    def test_no_fix_round_without_findings_above_nit(self):
+    # A stage with nothing to do starts no agent and only gets a skip record with the reason.
+    def test_fix_is_skipped_without_findings_above_nit(self):
         replies = replies_with(**{
             "review:correctness": {"verdict": "clean", "findings": []},
             "review:prose": {"verdict": "clean", "findings": []},
+            "review:all": {"verdict": "clean", "findings": [
+                {"severity": "nit", "location": "config.py:1", "finding": "import order", "trigger": "line 1"}]},
         })
-        output = run(replies=replies)
+        for size in ("M", "L"):
+            with self.subTest(size=size):
+                output = run(size=size, replies=replies)
+                self.assertNotIn("fix", labels(output))
+                self.assertNotIn("fix", stages(output))
+                self.assertEqual(skips(output), ["fix: no findings"])
 
-        self.assertNotIn("fix", labels(output))
-        self.assertEqual(proof(output, "fix"), "none, 0 findings above nit")
+    def test_docs_is_skipped_at_docs_repo_when_the_plan_lists_no_doc(self):
+        replies = replies_with(plan=dict(PLAN, docs=[]))
+        for size in ("M", "L"):
+            with self.subTest(size=size):
+                output = run(size=size, replies=replies)
+                self.assertNotIn("docs", labels(output))
+                self.assertNotIn("docs", stages(output))
+                self.assertEqual(skips(output), ["docs: no doc affected"])
+
+    # The plan comes before any code, so at docs on the docs agent always runs and may return a reason for no change.
+    def test_docs_on_runs_the_docs_agent_even_when_the_plan_lists_no_doc(self):
+        output = run(docs="on", replies=replies_with(plan=dict(PLAN, docs=[])))
+
+        self.assertIn("docs", labels(output))
+        self.assertEqual(skips(output), [])
+
+    def test_docs_off_skips_the_docs_stage(self):
+        for size in ("M", "L"):
+            with self.subTest(size=size):
+                output = run(size=size, docs="off")
+                self.assertNotIn("docs", labels(output))
+                self.assertEqual(skips(output), ["docs: docs off"])
+
+    def test_unknown_docs_value_stops_before_any_agent(self):
+        output = run(docs="always")
+
+        self.assertEqual(output["result"]["status"], "stopped")
+        self.assertIn("always", output["result"]["reason"])
+        self.assertEqual(output["calls"], [])
+
+    def test_plan_lists_the_docs_the_change_affects(self):
+        schema = call(run(), "plan")["schema"]
+
+        self.assertIn("docs", schema["required"])
 
     # The driver shows the nits in the gate, where the user decides on them.
     def test_nits_come_back_for_the_gate(self):

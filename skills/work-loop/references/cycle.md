@@ -10,7 +10,7 @@ Pick how the agents run by what the session has:
 
 | The session has | How the stages run |
 |---|---|
-| The Workflow tool | 1 run of the plugin's `commit-cycle` workflow per M or L commit, as `/work-loop:commit-cycle`. Pass it `subject`, `size`, `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base` and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate. A stop also returns the `stage` and the `reason`. It stops at once for S and trivial. |
+| The Workflow tool | 1 run of the plugin's `commit-cycle` workflow per M or L commit, as `/work-loop:commit-cycle`. Pass it `subject`, `size`, `docs` (the knob), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base` and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate. A stop also returns the `stage` and the `reason`. It stops at once for S and trivial. |
 | Subagents | 1 subagent per stage, as the plugin's `work-loop:stage-<stage>` agent when it's there, in the order of the table in stages.md, each with its brief and the inputs of "Every stage". The review agents of 1 commit run at the same time. |
 | No subagents | You do each stage yourself, in the same order. The review is a reread of the diff with [review-checklist.md](review-checklist.md). |
 
@@ -22,7 +22,7 @@ The size and path line of the read-back is the yes for the stage agents of each 
 
 Write 1 ledger record per stage with `ledger.js add`, in order, from what the agent returned. The proof column of stages.md has the stage and the text. The record is the proof, so don't write it before the stage is done.
 
-The first L commit of a branch writes a record for each of the 14 stages. Later commits skip `slice`. A stage that doesn't run for the size doesn't write a stage record. When the size calls for it and it still doesn't run, write a `skip` record.
+The first L commit of a branch writes a record for each of the 14 stages. Later commits skip `slice`. A stage that isn't part of the size doesn't write anything. A stage of the size that doesn't run writes a `skip` record. The text under the stages table of stages.md lists when.
 
 ## Stops
 

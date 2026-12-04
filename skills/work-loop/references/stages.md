@@ -6,7 +6,7 @@ The size of a commit picks its stages. Each stage ends with a proof. Write that 
 node <skills>/work-loop/scripts/ledger.js add red "test_parses_empty_file: expected 0 but was 1"
 ```
 
-`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs` records. At `docs on` a missing docs reason stops the commit. [cycle.md](cycle.md) has who runs each stage and how a stopped commit goes on.
+`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs`, `skip` and `prose` records. At `docs on` a missing docs reason stops the commit, and only a `docs: none: <reason>` record counts there. [cycle.md](cycle.md) has who runs each stage and how a stopped commit goes on.
 
 ## Stages per size
 
@@ -27,7 +27,7 @@ node <skills>/work-loop/scripts/ledger.js add red "test_parses_empty_file: expec
 | Gate | yes | yes | yes | yes |
 | Record | yes | yes | yes | yes |
 
-trivial and S go by hand, with 1 read-only review agent for S. M and L run the `commit-cycle` workflow. "tools only" means CI's formatter and linter. When a stage of the size doesn't run, say which and why in the gate and write `skip: <stage>: <reason>` to the ledger.
+trivial and S go by hand, with 1 read-only review agent for S. M and L run the `commit-cycle` workflow. "tools only" means CI's formatter and linter. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, docs at `docs off` or at `docs repo` when the plan lists no doc, the fixup round after a clean branch review. At `docs on` the docs agent always runs, because the plan comes before any code. A stage the size calls for that you or the user drop by choice gets the same record. Say in the gate which stage and why.
 
 ## What each stage does
 
@@ -39,9 +39,9 @@ trivial and S go by hand, with 1 read-only review agent for S. M and L run the `
 | Red test | Write the failing tests of the plan and nothing else. [Brief](stage-briefs.md#red) | `red: <the failure line, word for word>` |
 | Implement | Write the least code that makes the red tests pass. [Brief](stage-briefs.md#implement) | `green: <the last line of each command>` |
 | Attack tests | A fresh agent writes tests that try to break the change and fixes the code when one fails. [Brief](stage-briefs.md#adversarial) | `adv: +9 tests, 2 bugs fixed` |
-| Docs | Update the docs the repo wants in the same commit, before the review sees the diff. [Brief](stage-briefs.md#docs) | `docs: changelog +1` or `docs: none: <reason>` |
+| Docs | Update the docs the repo wants in the same commit, before the review sees the diff. [Brief](stage-briefs.md#docs) | `docs: changelog +1`, `docs: none: <reason>`, `skip: docs: no doc affected` or `skip: docs: docs off` |
 | Review | Read-only agents with no chat context: 1 works through the whole checklist, or 4 split it into correctness, design and reuse, tests and prose. [Brief](stage-briefs.md#review) | `review: 7 findings, 4 above nit`, or `review: inline, 7 findings` without agents |
-| Fix | Judge each finding above `nit`. Fix each real finding and rebut each wrong finding. [Brief](stage-briefs.md#fix) | `fix: 3 fixed, 1 rebutted` or `fix: none, 0 findings above nit` |
+| Fix | Judge each finding above `nit`. Fix each real finding and rebut each wrong finding. [Brief](stage-briefs.md#fix) | `fix: 3 fixed, 1 rebutted` or `skip: fix: no findings` |
 | Simplify | Cut what can go from the diff, with both sizes for each cut. [Brief](stage-briefs.md#simplify) | `simplify: -41 lines` or `simplify: none` with what you checked |
 | House style | Run the formatter and the linter, then check the diff against the house brief and each sibling. [Brief](stage-briefs.md#style) | `style: format 0, lint 0, brief 14/14, sibling 3 files` |
 | Driver verify | Do this yourself. The staged paths match the plan, nothing foreign is staged, CI's commands pass and the end-to-end run works on the real thing. Read each result from a file with the whole output. | `verify: <the last line of each command>` |
