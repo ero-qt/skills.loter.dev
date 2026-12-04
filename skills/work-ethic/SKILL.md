@@ -1,6 +1,6 @@
 ---
 name: work-ethic
-description: "Use when the user changes or asks about a knob (the loop level, auto mode, docs, issues, progress notes, agent models, worktrees, branch cleanup, commit trailers or the terse level), asks which knobs are in effect or how often the rules got broken, asks which of repo-writing, code-comments, terse-replies and work-loop covers what, or right after a compaction to reload the skills in order. Not for the work itself, which the other 4 skills cover."
+description: "Use when the user changes or asks about a knob (auto mode, docs, issues, progress notes, agent models, worktrees, branch cleanup, commit trailers or the terse level), asks which knobs are in effect or how often the rules got broken, asks which of repo-writing, code-comments, terse-replies and work-loop covers what, or right after a compaction to reload the skills in order. Not for the work itself, which the other 4 skills cover."
 ---
 
 # Work ethic
@@ -46,24 +46,23 @@ A subagent starts without the skills or the chat. When it writes code or repo te
 
 The plugin's hooks run for the whole session, whether this skill is loaded or not.
 
-- At every prompt, `scripts/knobs.js` saves the knob phrases. When the prompt changed a knob, it shows the knobs in 1 line, like `knobs: terse full, loop standard, gated`. After a reply that broke a terse rule, it shows the broken rule once. Any other prompt gets no text, so the hook doesn't cost tokens.
+- At every prompt, `scripts/knobs.js` saves the knob phrases. When the prompt changed a knob, it shows the knobs in 1 line, like `knobs: terse full, gated`. After a reply that broke a terse rule, it shows the broken rule once. Any other prompt gets no text, so the hook doesn't cost tokens.
 - At the start of a session it shows the terse rules and the knobs. After a compaction it also lists the skills to load again. After a compaction, a resume or a fork it gives the house brief and the newest ledger record.
 - At the end of each turn, `reply-check.js` of terse-replies writes down the reply rules it finds broken. It never stops the turn.
-- Before a `git commit`, `commit-guard.js` of work-loop stops a commit with a sign-off, a generated-with line, a `Co-Authored-By` line at `trailers off`, a hard prose finding or a path that must never be staged. It warns when source changed without a doc change.
+- Before a `git commit`, `commit-guard.js` of work-loop stops a commit with a sign-off, a generated-with line, a `Co-Authored-By` line at `trailers off`, a hard prose finding or a path that must never be staged. When source changed without a doc change, it stops the commit at `docs on` and warns at `docs repo`.
 
 ## Knobs
 
-The user changes a knob by saying its phrase on a line of its own, like `loop strict`. The terse phrases also work inside a sentence. `auto on` only works as the whole message, because a subagent report also comes in as a prompt.
+The user changes a knob by saying its phrase on a line of its own, like `docs on`. The terse phrases also work inside a sentence. `auto on` only works as the whole message, because a subagent report also comes in as a prompt.
 
 | Knob | Phrase | Skill |
 |---|---|---|
 | `terse` | `terse lite`, `terse full`, `terse ultra`, `normal replies` | terse-replies |
-| `loop` | `loop light`, `loop standard`, `loop strict` | work-loop |
 | `autonomy` | `auto on`, `auto off` | work-loop |
 | `docs` | `docs repo`, `docs on`, `docs off` | work-loop |
 | `issues` | `issues house`, `issues after-code`, `issues never` | work-loop |
 | `narrate` | `narrate silent`, `narrate milestones` | work-loop |
-| `review-model`, `plan-model`, `impl-model` | `review-model <model> [effort]` | work-loop |
+| `review-model`, `work-model` | `review-model <model> [effort]` | work-loop |
 | `worktrees` | `worktrees off`, `worktrees parallel` | work-loop |
 | `cleanup` | `cleanup ask`, `cleanup auto` | work-loop |
 | `trailers` | `trailers on`, `trailers off` | work-loop |
@@ -77,8 +76,8 @@ The Knobs section of work-loop and the Levels table of terse-replies give the de
 When the user asks for a knob in other words, or wants a default for every repo, save it yourself:
 
 ```bash
-node "${CLAUDE_SKILL_DIR}/scripts/knobs.js" --data "${CLAUDE_PLUGIN_DATA}" set loop strict
-node "${CLAUDE_SKILL_DIR}/scripts/knobs.js" --data "${CLAUDE_PLUGIN_DATA}" set review-model opus low --user
+node "${CLAUDE_SKILL_DIR}/scripts/knobs.js" --data "${CLAUDE_PLUGIN_DATA}" set docs on
+node "${CLAUDE_SKILL_DIR}/scripts/knobs.js" --data "${CLAUDE_PLUGIN_DATA}" set review-model <model> low --user
 node "${CLAUDE_SKILL_DIR}/scripts/knobs.js" --data "${CLAUDE_PLUGIN_DATA}" --session "${CLAUDE_SESSION_ID}" show
 ```
 

@@ -1,37 +1,31 @@
 # Stages
 
-The size of a commit picks its stages and the `loop` knob adds or drops some. Each stage ends with a proof. Write that proof to the ledger as 1 line before you move on. The proof column below shows each record as `<stage>: <proof>`, and `ledger.js` takes the stage and the proof as separate arguments:
+The size of a commit picks its stages. Each stage ends with a proof. Write that proof to the ledger as 1 line before you move on. The proof column below shows each record as `<stage>: <proof>`, and `ledger.js` takes the stage and the proof as separate arguments:
 
 ```bash
 node <skills>/work-loop/scripts/ledger.js add red "test_parses_empty_file: expected 0 but was 1"
 ```
 
-`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs` records. At `loop strict` a missing docs reason stops the commit. [strict.md](strict.md) has who runs each stage and how a stopped commit goes on.
+`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs` records. At `docs on` a missing docs reason stops the commit. [strict.md](strict.md) has who runs each stage and how a stopped commit goes on.
 
 ## Stages per size
 
-`S` means the stage runs only at `loop strict`.
-
 | Stage | trivial | small | medium | large |
 |---|---|---|---|---|
-| Slice plan (once per branch) | | | S | yes |
+| Slice plan (once per branch) | | | | yes |
 | State check | yes | yes | yes | yes |
 | Plan and research | | | yes, inline | yes, agent |
 | Red test | | yes | yes | yes |
 | Implement | yes | yes | yes | yes |
-| Adversarial tests | | | S | yes |
-| Simplify | | S | yes | yes |
+| Adversarial tests | | | | yes |
+| Simplify | | | yes | yes |
 | House style | tools only | yes | yes | yes |
 | Docs | yes | yes | yes | yes |
-| Review | | S: 1 agent | 1 agent | 3 agents |
+| Review | | | 1 agent | 3 agents |
 | Fix | | if findings | if findings | if findings |
 | Driver verify | yes | yes | yes | yes |
 | Gate | yes | yes | yes | yes |
 | Record | yes | yes | yes | yes |
-
-- `standard` is the table without the `S` cells.
-- `strict` is the table with the `S` cells.
-- `light` runs the trivial column for trivial and small commits. Medium and large ones get the small column.
 
 ## What each stage does
 

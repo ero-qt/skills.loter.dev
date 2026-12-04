@@ -6,7 +6,7 @@ Each section is the brief of 1 stage agent. The `commit-cycle` workflow starts t
 
 The driver gives every stage agent these inputs:
 
-- The commit subject, its size and the loop level.
+- The commit subject and its size.
 - The spec: the task in the user's words or the path of the issue or plan it comes from.
 - The path of the house brief. Read it before anything else and follow every line of it.
 - The commit plan, once the plan stage or the driver has one.

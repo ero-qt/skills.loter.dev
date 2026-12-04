@@ -24,9 +24,9 @@ Sidebars, quick questions and exploration stay flexible. The loop applies once w
 - When the user posts in their own name, hand them the text and stop. Never post for them unless told.
 - At `autonomy: auto`, commit once your own checks pass and start the review agents the size calls for, without asking. Pushes, PRs, comments, tags and deletes outside the repo still need their gate unless the user okayed them up front. A design fork waits in the plan file while independent work goes on. [references/stages.md](references/stages.md) has the rules for a stretch on auto.
 
-## Size and loop level
+## Size
 
-In the read-back, give the size of the change and the loop level in 1 line with the reason, like `size: trivial (rename, the compiler proves it), loop: standard`. A plan of several commits gives each commit its own size. Pick the first size that fits:
+In the read-back, give the size of the change in 1 line with the reason, like `size: trivial (rename, the compiler proves it)`. A plan of several commits gives each commit its own size. Pick the first size that fits:
 
 | Size | Rule | Examples |
 |---|---|---|
@@ -35,20 +35,20 @@ In the read-back, give the size of the change and the loop level in 1 line with 
 | medium | A new type that isn't public, several behaviors or a change to the public surface | new option, refactor across files |
 | large | New feature, new public type, new dependency, new tool or more than about 300 lines | a slice of a feature |
 
-The `loop` knob adds or drops stages. [references/stages.md](references/stages.md) lists the stages of each size at each level, what each one does and the proof it writes to the ledger. [references/strict.md](references/strict.md) has who runs each stage and how to resume. Change the size or the level only when the user says so.
+[references/stages.md](references/stages.md) lists the stages of each size, what each one does and the proof it writes to the ledger. [references/strict.md](references/strict.md) has who runs each stage and how to resume. Change the size only when the user says so.
 
 ## Knobs
 
-The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loop/knobs.json`, like `{"loop": "strict", "issues": "never"}`. Read it in the state check. Write a knob there unless the work-ethic hook did.
+The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loop/knobs.json`, like `{"docs": "on", "issues": "never"}`. Read it in the state check. Write a knob there unless the work-ethic hook did.
 
 | Knob | Values | Default | What it changes |
 |---|---|---|---|
-| `loop` | `light`, `standard`, `strict` | `standard` | The stages each size runs |
 | `autonomy` | `gated`, `auto` | `gated` | `auto` skips the commit gate. Only the user's words turn it on for 1 stretch of work. It never goes in the file. |
-| `docs` | `repo`, `on`, `off` | `repo` | The docs step. `repo` follows the repo's rules and files and suggests docs once for a new repo. `on` wants a doc change with every source change. `off` skips the step. |
+| `docs` | `repo`, `on`, `off` | `repo` | The docs step. `repo` follows the repo's rules and files and suggests docs once for a new repo. `on` wants a doc change with every source change and the commit guard stops a commit without one. `off` skips the step. |
 | `issues` | `house`, `after-code`, `never` | `house` | The issue step |
 | `narrate` | `silent`, `milestones` | `silent` | `milestones` adds a 1-line note at each step for a user who can't watch the session |
-| `review-model`, `plan-model`, `impl-model` | a model and an effort | the session model | The model of each kind of agent, always passed by name |
+| `review-model` | a model and an effort | the strongest model, low effort | Plan and review agents, always read-only |
+| `work-model` | a model and an effort | the cheaper strong model | Implement, fix and the other stages |
 | `worktrees` | `off`, `parallel` | `off` | `parallel` puts independent work in its own worktree while a long run goes on |
 | `cleanup` | `ask`, `auto` | `ask` | Whether you ask before you delete a merged branch, locally and on the fork |
 | `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines |
@@ -56,7 +56,7 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 ## The order
 
 ```text
-state check -> read-back with size and level -> Go? -> research -> (issue draft -> Approve?)+ -> create issue
+state check -> read-back with size -> Go? -> research -> (issue draft -> Approve?)+ -> create issue
   -> branch -> prior art -> plan -> Go?
   -> ( failing test -> code -> narrow tests, CI's format and lint -> end-to-end run
        -> prose sweep -> stage by path -> present -> Approve? -> commit )+
@@ -115,7 +115,7 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 
 ## 6. Commit loop
 
-Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit, or a small one at `loop: light`, skips step 1. [references/stages.md](references/stages.md) lists the stages a size adds, like a review agent.
+Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit skips step 1. [references/stages.md](references/stages.md) lists the stages a size adds, like a review agent.
 
 1. Write one failing test, in its own tool call. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first. Run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails.
 2. Write the least code that passes it, in a separate tool call. The test and the code go into the same commit.
@@ -127,7 +127,7 @@ Work the whole change out end to end, then stage and present exactly one commit 
 8. Present in this shape and end the turn. The gate fits in 12 lines, with all checks on 1 line and the subject right above `Approve?`. Add up to 3 points the user has to decide. Leave it staged for the user's editor.
 
 ````text
-**<what the commit does, one line>** (<size>, <loop level>)
+**<what the commit does, one line>** (<size>)
 [file.rs](path/file.rs), [other.rs](path/other.rs): <what changed>
 Checks: `<test command>` <last line>, end to end <what it showed>, prose 0 hard, changelog <added or why none>
 - <a point that needs a decision>

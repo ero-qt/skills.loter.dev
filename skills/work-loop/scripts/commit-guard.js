@@ -3,8 +3,8 @@
 // - the message has a trailer that the trailers knob blocks,
 // - the prose check finds a hard rule broken in the staged lines or the message,
 // - a staged path is one that must never be staged,
-// - at loop strict, source changed without a doc change and the ledger doesn't have a reason for that.
-// Below strict the docs finding only warns Claude. Prose findings in staged text that the ledger keeps also warn.
+// - at docs on, source changed without a doc change and the ledger doesn't have a reason for that.
+// At docs repo the docs finding only warns Claude. Prose findings in staged text that the ledger keeps also warn.
 // Every finding goes to slips.jsonl in the plugin data folder.
 // A clean commit gets no output and goes through the normal permission prompt.
 
@@ -442,7 +442,7 @@ function check(event) {
     if (source.length && !docStaged && docsOn(knobs, dir) && !hasLedgerReason(dir, 'docs', 'none')) {
         const detail = 'source changed and no doc is staged. Stage the changelog, readme or agents file change, '
             + `or record why none is needed: node "${LEDGER_SCRIPT}" add docs "none: <reason>"`;
-        findings.push({ rule: 'docs', kind: knobs.loop === 'strict' ? 'hard' : 'soft', detail });
+        findings.push({ rule: 'docs', kind: knobs.docs === 'on' ? 'hard' : 'soft', detail });
     }
 
     return findings;

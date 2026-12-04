@@ -1,6 +1,6 @@
-# Strict loop
+# Commit cycle
 
-How the stages of [stages.md](stages.md) run, who writes their records and how a stopped run goes on. Every level uses these rules for the stages it runs. `loop strict` adds the `S` stages and makes the commit guard stop a commit with a missing docs reason.
+How the stages of [stages.md](stages.md) run, who writes their records and how a stopped run goes on. Every size uses these rules for the stages it runs.
 
 ## Who does what
 
@@ -10,13 +10,13 @@ Pick how the agents run by what the session has:
 
 | The session has | How the stages run |
 |---|---|
-| The Workflow tool | 1 run of the plugin's `commit-cycle` workflow per commit, as `/work-loop:commit-cycle`. Pass it `subject`, `size`, `loop`, `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `models` with `plan`, `review` and `impl`, and your `plan` for a medium commit. It runs the agents of the size in order, with the review agents at the same time, and returns `status` and the `records`. A stop also returns the `stage` and the `reason`. |
+| The Workflow tool | 1 run of the plugin's `commit-cycle` workflow per commit, as `/work-loop:commit-cycle`. Pass it `subject`, `size`, `loop` set to `standard`, `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `models` with `plan`, `review` and `impl`, and your `plan` for a medium commit. It runs the agents of the size in order, with the review agents at the same time, and returns `status` and the `records`. A stop also returns the `stage` and the `reason`. |
 | Subagents | 1 subagent per stage, as the plugin's `work-loop:stage-<stage>` agent when it's there, in the order of the table in stages.md, each with its brief and the inputs of "Every stage". The review agents of 1 commit run at the same time. |
 | No subagents | You do each stage yourself, in the same order. The review is a reread of the diff with [review-checklist.md](review-checklist.md). |
 
-Pass each agent its model by name, from the `plan-model`, `review-model` and `impl-model` knobs. Plan and research use `plan-model`, review uses `review-model` and the rest use `impl-model`.
+Pass each agent its model by name. Plan and research and review use `review-model`, the rest use `work-model`.
 
-The size and level line of the read-back is the yes for the stage agents of each commit, so don't ask again per commit.
+The size line of the read-back is the yes for the stage agents of each commit, so don't ask again per commit.
 
 ## Records
 
@@ -45,4 +45,4 @@ Claude Code asks before the Write and Edit tools or a shell redirect change a fi
 
 ## Cost
 
-A large commit runs up to 11 agents. Strict adds agents to small and medium commits, so the size picks the stages and strict only fills the `S` cells.
+A large commit runs up to 11 agents.

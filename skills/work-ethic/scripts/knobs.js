@@ -1,4 +1,4 @@
-// Saves and reads the knobs. A knob is a choice of the user about how the skills work, like the loop level.
+// Saves and reads the knobs. A knob is a choice of the user about how the skills work, like the docs step.
 // The user file `knobs.json` in the plugin data folder has the user's defaults and the terse level.
 // The repo file `.git/work-loop/knobs.json` wins over it. Autonomy lasts for 1 session, so it goes in `session.json`
 // with the session id and never in a knobs file.
@@ -25,27 +25,24 @@ const { promptReminder, reminder, writeExplainFlag } = require('../../terse-repl
 const { lastLine, ledgerPath } = require('../../work-loop/scripts/ledger');
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const MODEL_KNOBS = ['review-model', 'plan-model', 'impl-model'];
-const SESSION_MODEL = 'session model';
+const MODEL_KNOBS = ['review-model', 'work-model'];
 const USAGE = 'Usage: node knobs.js [--data <folder>] [--session <id>] prompt | session | show [--json] '
     + '| set <knob> <value> [--user]';
 
 // The order of this table is the order of the knob line.
 const KNOBS = {
     terse: { values: ['off', 'lite', 'full', 'ultra'], default: 'full' },
-    loop: { values: ['light', 'standard', 'strict'], default: 'standard' },
     autonomy: { values: ['gated', 'auto'], default: 'gated' },
     docs: { values: ['repo', 'on', 'off'], default: 'repo' },
     issues: { values: ['house', 'after-code', 'never'], default: 'house' },
     narrate: { values: ['silent', 'milestones'], default: 'silent' },
-    'review-model': { default: SESSION_MODEL },
-    'plan-model': { default: SESSION_MODEL },
-    'impl-model': { default: SESSION_MODEL },
+    'review-model': { default: 'strongest model, low effort' },
+    'work-model': { default: 'cheaper strong model' },
     worktrees: { values: ['off', 'parallel'], default: 'off' },
     cleanup: { values: ['ask', 'auto'], default: 'ask' },
     trailers: { values: ['on', 'off'], default: 'on' },
 };
-const ALWAYS_SHOWN = ['terse', 'loop', 'autonomy'];
+const ALWAYS_SHOWN = ['terse', 'autonomy'];
 const RELOAD_ORDER = ['terse-replies', 'repo-writing', 'code-comments', 'work-loop'];
 
 function defaults() {
