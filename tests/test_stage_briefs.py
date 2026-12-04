@@ -5,8 +5,10 @@ import os
 import re
 import unittest
 
-WORK_LOOP = os.path.join(os.path.dirname(__file__), "..", "skills", "work-loop")
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+WORK_LOOP = os.path.join(ROOT, "skills", "work-loop")
 REFERENCES = os.path.join(WORK_LOOP, "references")
+WORKFLOW = os.path.join(WORK_LOOP, "workflows", "commit-cycle.js")
 
 # Rows of the stage table in stages.md, mapped to the brief that runs them. The driver runs the rows mapped to None.
 STAGES = {
@@ -14,12 +16,9 @@ STAGES = {
     "State check": None,
     "Plan and research": "plan",
     "Build": "build",
-    "Attack tests": "adversarial",
-    "Docs": "docs",
+    "Harden": "harden",
     "Review": "review",
     "Fix": "fix",
-    "Simplify": "simplify",
-    "House style": "style",
     "Driver verify": None,
     "Gate": None,
     "Record": None,
@@ -36,9 +35,21 @@ def prose(text):
     return re.sub(r"^(`{3,}).*?^\1$", "", text, flags=re.S | re.M)
 
 
+def section(text, heading):
+    return text.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+# Returns the stages of each size and the review lenses of each size from the workflow script.
+def workflow_sizes():
+    script = read(WORKFLOW)
+    stages = dict(re.findall(r"^  (\w): \[([^\]]*)\]", script.split("const STAGES = {", 1)[1].split("\n}", 1)[0], re.M))
+    lenses = dict(re.findall(r"(\w): \[([^\]]*)\]", script.split("const LENSES = {", 1)[1].split("}", 1)[0]))
+    names = lambda items: re.findall(r"'(\w+)'", items)
+    return {size: names(items) for size, items in stages.items()}, {size: names(items) for size, items in lenses.items()}
+
+
 def table_rows(text, heading):
-    section = text.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
-    rows = [line for line in section.splitlines() if line.startswith("| ") and not line.startswith("| Stage")]
+    rows = [line for line in section(text, heading).splitlines() if line.startswith("| ") and not line.startswith("| Stage")]
     return [re.sub(r" \(.*\)$", "", row.split("|")[1].strip()) for row in rows]
 
 
@@ -68,24 +79,66 @@ class StageBriefs(unittest.TestCase):
                 covered |= set(named)
         self.assertEqual(covered, set(checklist))
 
-    # The attack stage picks its tests from these angles, so a missing row is a kind of bug no stage looks for.
-    def test_adversarial_brief_has_the_angle_table(self):
-        brief = read(os.path.join(REFERENCES, "stage-briefs.md")).split("## adversarial\n", 1)[1].split("\n## ", 1)[0]
+    # The attack pass picks its tests from these angles, so a missing row is a kind of bug no stage looks for.
+    # The workflow passes `UI: yes` for a change to a UI, which turns on the last 2 rows.
+    def test_harden_brief_has_the_angle_table(self):
+        brief = section(read(os.path.join(REFERENCES, "stage-briefs.md")), "harden")
         angles = [row.split("|")[1].strip() for row in brief.splitlines() if row.startswith("| ")][1:]
 
         self.assertEqual(angles, ["Boundaries", "Malformed input", "Concurrency", "Platform", "Resources",
-                                  "2 sources of truth", "Order and state"])
+                                  "2 sources of truth", "Order and state", "UI input", "UI layout"])
+        self.assertIn("`UI: yes`", brief.split("### attack\n", 1)[1].split("\n### ", 1)[0])
+
+    # Harden runs as 2 agents, and the workflow checks the fields of each reply against its schema.
+    def test_harden_brief_names_the_reply_of_each_agent(self):
+        intro = section(read(os.path.join(REFERENCES, "stage-briefs.md")), "harden").split("\n### ", 1)[0]
+
+        for agent, fields in [("attack", ["testsAdded", "bugsFixed", "survived", "green"]),
+                              ("polish", ["simplify", "style", "docs", "green"])]:
+            reply = intro.split(f"The {agent} agent returns ", 1)[1].split("\n", 1)[0]
+            for field in fields:
+                with self.subTest(agent=agent, field=field):
+                    self.assertIn(f"`{field}`", reply)
 
     # A run cut off with tail or head hides the failure and costs a rerun, so every brief of a stage that runs tests asks for the whole output.
     def test_stages_that_run_tests_keep_the_whole_output(self):
         briefs = read(os.path.join(REFERENCES, "stage-briefs.md"))
-        for stage in ["build", "adversarial", "fix"]:
+        for stage in ["build", "harden", "fix"]:
             with self.subTest(stage=stage):
                 section = briefs.split(f"## {stage}\n", 1)[1].split("\n## ", 1)[0]
                 self.assertIn("whole output", section)
         rows = [line for line in read(os.path.join(REFERENCES, "stages.md")).splitlines()
                 if line.startswith("| Driver verify")]
         self.assertTrue(any("whole output" in row for row in rows))
+
+    # The workflow lists the passes in this order, and the brief has 1 part per pass so each pass reads only its own.
+    def test_harden_brief_has_its_passes_in_order(self):
+        brief = section(read(os.path.join(REFERENCES, "stage-briefs.md")), "harden")
+
+        self.assertEqual(re.findall(r"^### (.+)$", brief, re.M), ["attack", "simplify", "style", "docs"])
+
+    # A change can leave a readme, a reference or a doc comment elsewhere out of date, and only the docs pass looks there.
+    def test_docs_pass_keeps_the_rest_in_sync(self):
+        docs = section(read(os.path.join(REFERENCES, "stage-briefs.md")), "harden").split("### docs\n", 1)[1]
+
+        for place in ["changelog", "readme", "references", "doc comments"]:
+            with self.subTest(place=place):
+                self.assertIn(place, docs)
+
+
+class Sync(unittest.TestCase):
+    # The cost line and the workflow are 2 sources of truth for the number of agents of each size. Harden runs 2
+    # agents and Review 1 per lens.
+    def test_cost_matches_the_agents_of_the_workflow(self):
+        stages, lenses = workflow_sizes()
+        cost_line = section(read(os.path.join(REFERENCES, "cycle.md")), "Cost")
+        cost = dict(re.findall(r"\b[Aa]n? ([SML]) commit (?:runs )?up to (\d+)", cost_line))
+
+        self.assertEqual(set(cost), set(stages))
+        for size, names in stages.items():
+            agents = sum({"harden": 2, "review": len(lenses[size])}.get(stage, 1) for stage in names)
+            with self.subTest(size=size):
+                self.assertEqual(int(cost[size]), agents)
 
 
 class Links(unittest.TestCase):

@@ -30,7 +30,7 @@ Research the change and plan it before any code exists. The plan agent also has 
 3. Settle the public shape: names, parameters in a sensible order and what each returns.
 4. List the failing tests in the order you'd write them, each with the fact it pins.
 
-Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks`, `docs` (the changelog, readme, agents file or package metadata the change affects, empty when none) and `research` (each with `source`, `date` and `finding`). The research list is never empty, and "searched X, didn't find anything" counts as an entry.
+Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks`, `docs` (the changelog, readme, agents file or package metadata the change affects, empty when none), `research` (each with `source`, `date` and `finding`) and `angles` (where the change most likely breaks, for the attack of Harden, empty when none). The research list is never empty, and "searched X, didn't find anything" counts as an entry.
 
 ## build
 
@@ -45,9 +45,18 @@ Write the failing tests of the plan first, then the least code that makes them p
 
 Return `command`, `tests`, `assertion` (the failure line from the log of step 2, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`), `green` (true when every command passed), `commands` (each with `command` and `lastLine`) and `staged` (the paths).
 
-## adversarial
+## harden
 
-Write tests that try to break the staged change. You didn't write the code, so don't trust it. Don't start a review agent.
+Harden the staged change before the review sees it. The stage runs 2 agents one after the other, and the prompt lists the passes of yours. The attack agent is a fresh agent that only gets `attack`, because the agent that wrote the code shouldn't test it. The polish agent then does simplify (only for L), style and docs in 1 pass, in that order. Each pass works on what the passes before it left. Don't start a review agent.
+
+After your last pass, run the CI commands again and stage by path. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
+
+The attack agent returns `testsAdded`, `bugsFixed` (each with `test` and `fix`), `survived` (each attack the code withstood, in 1 line) and `green`.
+The polish agent returns `simplify` when the prompt lists it (`cuts`, each with `what`, `linesBefore` and `linesAfter`, and `checked`, what you looked at even when nothing could go), `style` (`format` and `lint`, the exit code of each, `brief` with `passed` and `total`, and `siblings`, the files you compared), `docs` (1 entry per file you checked, with `file` and either `change` or `none` with the reason, empty only when the prompt doesn't list the docs pass) and `green`.
+
+### attack
+
+Write tests that try to break the staged change. You didn't write the code, so don't trust it.
 
 | Angle | Try |
 |---|---|
@@ -58,18 +67,43 @@ Write tests that try to break the staged change. You didn't write the code, so d
 | Resources | a full disk, a huge file, a missing permission, a timeout |
 | 2 sources of truth | a cache and the file, a doc and the code, a schema and the parser, a count and the list |
 | Order and state | calls in the wrong order, the same call twice, state left by a run that failed |
+| UI input | clicks, keys and drags much faster than a person makes them, during layout and animation, a press without its release |
+| UI layout | positions outside the window, a tiny or a huge window, a resize or a lost focus in the middle of a drag, a change of scale or screen |
 
-- Pick the angles where 2 parts of the change can really disagree. Don't write a test for an argument check that the type or the caller already rules out.
+- Go through the angles 1 by 1 and go deep where 2 parts of the change can really disagree. The UI rows only count when the prompt has `UI: yes`. The angles from the plan come last.
+- Don't write a test for an argument check that the type or the caller already rules out.
 - Add a test for each rule of the spec that doesn't have one yet.
+- Keep the tests fast and the same on every run, without a sleep to wait for something and without a path of your machine.
+- List each attack the code withstood in `survived`, so the record shows the attacks that found nothing too.
 - A new test that fails is a bug in the code. Fix the code, not the test, then run the CI commands again. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
 
-Return `testsAdded`, `bugsFixed` (each with `test` and `fix`) and `green`.
+### simplify
 
-## docs
+Look at the staged diff for anything that can go.
 
-This stage runs before the review, because the reviewers read the docs too. Check whether the repo wants docs in the same commit, through its agents file, its contributing rules or an existing changelog. Then go through the changelog, the readme, the agents file and the package metadata, and change what the commit calls for. A change to something not released yet edits the existing `Unreleased` entry.
+- A wrapper or helper with 1 caller.
+- An option nobody asked for.
+- A check for something that can't happen.
+- Hand-written code that a package, a standard file or the standard library could replace.
 
-Return `docs`, 1 entry per file with `file` and either `change` or `none` with the reason.
+Give the size in lines before and after for each cut. Make the cuts that keep the tests green.
+
+### style
+
+Bring the staged diff in line with the repo's own style.
+
+1. Run the formatter and the linter with the repo's commands.
+2. Go through the house brief line by line and check the diff against each line.
+3. Compare each touched part with its sibling: same names, same order, same layout.
+
+### docs
+
+The prompt has the docs knob. Check whether the repo wants docs in the same commit, through its agents file, its contributing rules or an existing changelog. At `docs on` every source change needs a doc change or a reason. Then bring each of these in line with the change:
+
+- the changelog. A change to something not released yet edits the existing `Unreleased` entry.
+- the readme, the agents file and the package metadata.
+- the references and other docs that describe what the change touches.
+- the doc comments of other types or files that describe a concept the change touches.
 
 ## review
 
@@ -94,26 +128,3 @@ Go through the review findings above `nit` 1 by 1 and judge each on its merits. 
 - Run the CI commands and the prose check again and stage by path. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
 
 Return `fixed` (each with `finding` and `change`), `rebutted` (each with `finding` and `why`) and `green`.
-
-## simplify
-
-Runs after the fix round. Look at the staged diff for anything that can go.
-
-- A wrapper or helper with 1 caller.
-- An option nobody asked for.
-- A check for something that can't happen.
-- Hand-written code that a package, a standard file or the standard library could replace.
-
-Give the size in lines before and after for each cut. Make the cuts that keep the tests green, run the CI commands and stage by path.
-
-Return `cuts` (each with `what`, `linesBefore` and `linesAfter`), `checked` (what you looked at, even when nothing could go) and `green`.
-
-## style
-
-Bring the staged diff in line with the repo's own style.
-
-1. Run the formatter and the linter with the repo's commands.
-2. Go through the house brief line by line and check the diff against each line.
-3. Compare each touched part with its sibling: same names, same order, same layout.
-
-Return `format` and `lint` (the exit code of each), `brief` (`passed` and `total`), `siblings` (the files you compared) and `green`.

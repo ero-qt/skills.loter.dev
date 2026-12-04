@@ -38,6 +38,7 @@ PLAN = {
     "docs": ["CHANGELOG.md"],
     "research": [{"source": "https://docs.python.org/3/library/tomllib.html", "date": "2026-11-16",
                   "finding": "tomllib parses TOML, 0 lines by hand"}],
+    "angles": ["a key that appears in both files"],
 }
 
 REPLIES = {
@@ -47,11 +48,13 @@ REPLIES = {
               "green": True, "staged": ["config.py", "tests/test_config.py"],
               "commands": [{"command": "python3 -m unittest", "lastLine": "OK"},
                            {"command": "ruff check .", "lastLine": "All checks passed!"}]},
-    "adversarial": {"testsAdded": 4, "bugsFixed": [{"test": "test_bom", "fix": "strip the BOM"}], "green": True},
-    "simplify": {"cuts": [{"what": "inlined read_text helper", "linesBefore": 12, "linesAfter": 3}],
-                 "checked": "helpers, options, checks", "green": True},
-    "style": {"format": 0, "lint": 0, "brief": {"passed": 12, "total": 12}, "siblings": ["env.py"], "green": True},
-    "docs": {"docs": [{"file": "CHANGELOG.md", "change": "+1"}, {"file": "README.md", "none": "internal"}]},
+    "harden:attack": {"testsAdded": 4, "bugsFixed": [{"test": "test_bom", "fix": "strip the BOM"}],
+                      "survived": ["a 1 GB file", "a file with CRLF line endings"], "green": True},
+    "harden:polish": {"simplify": {"cuts": [{"what": "inlined read_text helper", "linesBefore": 12, "linesAfter": 3}],
+                                   "checked": "helpers, options, checks"},
+                      "style": {"format": 0, "lint": 0, "brief": {"passed": 12, "total": 12}, "siblings": ["env.py"]},
+                      "docs": [{"file": "CHANGELOG.md", "change": "+1"}, {"file": "README.md", "none": "internal"}],
+                      "green": True},
     "review:all": {"verdict": "1 finding", "findings": [
         {"severity": "bug", "location": "config.py:4", "finding": "crashes on a BOM", "trigger": "\\ufeffa=1"}]},
     "review:correctness": {"verdict": "1 bug", "findings": [
@@ -100,39 +103,94 @@ def replies_with(**changes):
     return replies
 
 
+def attacked(**changes):
+    return replies_with(**{"harden:attack": dict(REPLIES["harden:attack"], **changes)})
+
+
+def polished(**changes):
+    return replies_with(**{"harden:polish": dict(REPLIES["harden:polish"], **changes)})
+
+
+def polish_without(part):
+    reply = dict(REPLIES["harden:polish"])
+    del reply[part]
+    return replies_with(**{"harden:polish": reply})
+
+
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
 class Stages(unittest.TestCase):
-    # An L commit runs every agent stage: docs before the review, 4 review lenses at the same time, a fix round for
-    # the findings, then the polish.
+    # An L commit runs every agent stage: Harden before the review, 4 review lenses at the same time, then a fix round
+    # for the findings.
     def test_L_runs_every_stage_in_order(self):
         output = run()
 
         self.assertIsNone(output["error"])
         self.assertEqual(output["result"]["status"], "done")
-        self.assertEqual(labels(output), ["plan", "build", "adversarial", "docs", "review:correctness",
-                                          "review:design", "review:tests", "review:prose", "fix", "simplify", "style"])
-        self.assertEqual(stages(output), ["plan", "build", "adv", "docs", "review", "fix", "simplify", "style"])
+        self.assertEqual(labels(output), ["plan", "build", "harden:attack", "harden:polish", "review:correctness",
+                                          "review:design", "review:tests", "review:prose", "fix"])
+        self.assertEqual(stages(output), ["plan", "build", "harden", "docs", "review", "fix"])
 
-    # M has no polish, but its docs come before the review too.
-    def test_M_runs_plan_build_attack_docs_1_review_and_fix(self):
+    def test_M_runs_plan_build_harden_1_review_and_fix(self):
         output = run(size="M")
 
         self.assertEqual(output["result"]["status"], "done")
-        self.assertEqual(labels(output), ["plan", "build", "adversarial", "docs", "review:all", "fix"])
+        self.assertEqual(labels(output), ["plan", "build", "harden:attack", "harden:polish", "review:all", "fix"])
+        self.assertEqual(stages(output), ["plan", "build", "harden", "docs", "review", "fix"])
 
-    def test_polish_runs_after_fix(self):
-        order = labels(run())
+    # The reviewers read what Harden changed, so nothing that changes the code runs after the fix round.
+    def test_harden_runs_before_the_review_and_nothing_runs_after_fix(self):
+        for size in ("M", "L"):
+            with self.subTest(size=size):
+                order = labels(run(size=size))
+                self.assertLess(order.index("build"), order.index("harden:attack"))
+                self.assertEqual(order.index("harden:attack") + 1, order.index("harden:polish"))
+                self.assertTrue(order[order.index("harden:polish") + 1].startswith("review:"))
+                self.assertEqual(order[-1], "fix")
 
-        self.assertLess(order.index("fix"), order.index("simplify"))
-        self.assertLess(order.index("simplify"), order.index("style"))
+    # The review lenses don't depend on each other, so they start at the same time. The 2 agents of Harden run one
+    # after the other, because the polish works on what the attack left.
+    def test_only_the_review_agents_run_at_the_same_time(self):
+        for size in ("S", "M", "L"):
+            with self.subTest(size=size):
+                for item in run(size=size)["calls"]:
+                    self.assertEqual(item["parallel"], item["label"].startswith("review:"), item["label"])
 
-    def test_polish_runs_without_findings(self):
-        replies = replies_with(**{
-            "review:correctness": {"verdict": "clean", "findings": []},
-            "review:prose": {"verdict": "clean", "findings": []},
-        })
+    # The attack runs in its own agent, which didn't write the code. The cuts and the style work on code that passed
+    # its tests, and the docs come last, so they match the code the reviewers see.
+    def test_harden_prompts_list_the_passes_of_the_size(self):
+        for size in ("M", "L"):
+            with self.subTest(size=size):
+                self.assertIn("Passes: attack\n", call(run(size=size), "harden:attack")["prompt"])
+        self.assertIn("Passes: simplify, style, docs\n", call(run(), "harden:polish")["prompt"])
+        self.assertIn("Passes: style, docs\n", call(run(size="M"), "harden:polish")["prompt"])
+        self.assertIn("Passes: simplify, style\n", call(run(docs="off", replies=polished(docs=[])), "harden:polish")["prompt"])
 
-        self.assertEqual(labels(run(replies=replies))[-2:], ["simplify", "style"])
+    # The plan sees where the change can break before the code exists, so its angles go to the attack.
+    def test_attack_prompt_has_the_angles_of_the_plan(self):
+        output = run()
+
+        self.assertIn("\n\nAngles from the plan:\n- a key that appears in both files", call(output, "harden:attack")["prompt"])
+        self.assertNotIn("Angles from the plan", call(output, "harden:polish")["prompt"])
+
+    def test_plan_without_angles_adds_no_angle_line(self):
+        attack = call(run(replies=replies_with(plan=dict(PLAN, angles=[]))), "harden:attack")["prompt"]
+
+        self.assertNotIn("Angles from the plan", attack)
+
+    # The UI rows of the angle table are for what a person can do to a UI, so only a change to a UI gets them.
+    def test_ui_change_gets_the_ui_angles(self):
+        output = run(ui=True)
+
+        self.assertIn("\n\nUI: yes", call(output, "harden:attack")["prompt"])
+        self.assertNotIn("UI: yes", call(output, "harden:polish")["prompt"])
+        self.assertNotIn("UI: yes", call(run(), "harden:attack")["prompt"])
+
+    # The plan comes before any code, so the docs pass runs even when the plan lists no doc.
+    def test_docs_pass_runs_when_the_plan_lists_no_doc(self):
+        output = run(replies=replies_with(plan=dict(PLAN, docs=[])))
+
+        self.assertIn("Passes: simplify, style, docs\n", call(output, "harden:polish")["prompt"])
+        self.assertIn("docs", stages(output))
 
     # S and trivial commits go by hand, so the script stops before it starts an agent.
     def test_S_and_trivial_stop_before_any_agent(self):
@@ -158,28 +216,17 @@ class Stages(unittest.TestCase):
                 self.assertNotIn("fix", stages(output))
                 self.assertEqual(skips(output), ["fix: no findings"])
 
-    def test_docs_is_skipped_at_docs_repo_when_the_plan_lists_no_doc(self):
-        replies = replies_with(plan=dict(PLAN, docs=[]))
+    # Docs is a pass of Harden and not a stage, so docs off leaves the pass out and writes no skip record.
+    def test_docs_off_leaves_the_docs_pass_out(self):
         for size in ("M", "L"):
             with self.subTest(size=size):
-                output = run(size=size, replies=replies)
-                self.assertNotIn("docs", labels(output))
+                output = run(size=size, docs="off", replies=polished(docs=[]))
                 self.assertNotIn("docs", stages(output))
-                self.assertEqual(skips(output), ["docs: no doc affected"])
+                self.assertEqual(skips(output), [])
+                self.assertIn("Docs: off", call(output, "harden:polish")["prompt"])
 
-    # The plan comes before any code, so at docs on the docs agent always runs and may return a reason for no change.
-    def test_docs_on_runs_the_docs_agent_even_when_the_plan_lists_no_doc(self):
-        output = run(docs="on", replies=replies_with(plan=dict(PLAN, docs=[])))
-
-        self.assertIn("docs", labels(output))
-        self.assertEqual(skips(output), [])
-
-    def test_docs_off_skips_the_docs_stage(self):
-        for size in ("M", "L"):
-            with self.subTest(size=size):
-                output = run(size=size, docs="off")
-                self.assertNotIn("docs", labels(output))
-                self.assertEqual(skips(output), ["docs: docs off"])
+    def test_polish_prompt_has_the_docs_knob(self):
+        self.assertIn("Docs: on", call(run(docs="on"), "harden:polish")["prompt"])
 
     def test_unknown_docs_value_stops_before_any_agent(self):
         output = run(docs="always")
@@ -192,6 +239,9 @@ class Stages(unittest.TestCase):
         schema = call(run(), "plan")["schema"]
 
         self.assertIn("docs", schema["required"])
+
+    def test_plan_lists_the_angles_for_the_attack(self):
+        self.assertIn("angles", call(run(), "plan")["schema"]["required"])
 
     # The driver shows the nits in the gate, where the user decides on them.
     def test_nits_come_back_for_the_gate(self):
@@ -219,34 +269,44 @@ class Records(unittest.TestCase):
         output = run()
 
         self.assertEqual(proof(output, "plan"), "2 files, 1 tests, 1 sources")
-        self.assertEqual(proof(output, "adv"), "+4 tests, 1 bugs fixed")
-        self.assertEqual(proof(output, "simplify"), "-9 lines, 1 cuts")
-        self.assertEqual(proof(output, "style"), "format 0, lint 0, brief 12/12, sibling 1 files")
-        self.assertEqual(proof(output, "docs"), "CHANGELOG.md +1, README.md none: internal")
         self.assertEqual(proof(output, "review"), "3 findings, 2 above nit")
         self.assertEqual(proof(output, "fix"), "1 fixed, 1 rebutted")
 
+    def test_harden_record_joins_its_passes(self):
+        self.assertEqual(proof(run(), "harden"), "+4 tests, 1 bugs fixed, 2 attacks survived; -9 lines, 1 cuts; "
+                                                 "format 0, lint 0, brief 12/12, sibling 1 files")
+        self.assertEqual(proof(run(size="M", replies=polish_without("simplify")), "harden"),
+                         "+4 tests, 1 bugs fixed, 2 attacks survived; format 0, lint 0, brief 12/12, sibling 1 files")
+
+    # The attacks the code withstood show how hard the attack tried, also when it found nothing.
+    def test_attack_returns_the_attacks_the_code_withstood(self):
+        output = run(replies=attacked(testsAdded=0, bugsFixed=[]))
+
+        self.assertIn("survived", call(output, "harden:attack")["schema"]["required"])
+        self.assertTrue(proof(output, "harden").startswith("+0 tests, 0 bugs fixed, 2 attacks survived; "))
+
     def test_simplify_without_cuts_records_what_it_checked(self):
-        replies = replies_with(simplify={"cuts": [], "checked": "helpers and options", "green": True})
+        replies = polished(simplify={"cuts": [], "checked": "helpers and options"})
 
-        self.assertEqual(proof(run(replies=replies), "simplify"), "none, checked helpers and options")
-
-    def test_docs_without_changes_records_the_reason(self):
-        replies = replies_with(docs={"docs": [{"file": "CHANGELOG.md", "none": "test only"}]})
-
-        self.assertEqual(proof(run(replies=replies), "docs"), "none: CHANGELOG.md: test only")
-
-    def test_docs_without_changes_lists_every_reason(self):
-        replies = replies_with(docs={"docs": [{"file": "CHANGELOG.md", "none": "test only"},
-                                              {"file": "README.md", "none": "internal"}]})
-
-        self.assertEqual(proof(run(replies=replies), "docs"), "none: CHANGELOG.md: test only, README.md: internal")
+        self.assertIn("; none, checked helpers and options; ", proof(run(replies=replies), "harden"))
 
     def test_simplify_that_adds_lines_records_a_plus(self):
-        replies = replies_with(simplify={"cuts": [{"what": "split the parse loop", "linesBefore": 4, "linesAfter": 7}],
-                                         "checked": "helpers", "green": True})
+        replies = polished(simplify={"cuts": [{"what": "split the parse loop", "linesBefore": 4, "linesAfter": 7}],
+                                     "checked": "helpers"})
 
-        self.assertEqual(proof(run(replies=replies), "simplify"), "+3 lines, 1 cuts")
+        self.assertIn("; +3 lines, 1 cuts; ", proof(run(replies=replies), "harden"))
+
+    # The commit guard takes a docs record that starts with `none:` as the reason for a commit without a doc change.
+    def test_docs_record_comes_from_the_docs_pass(self):
+        cases = [
+            (REPLIES["harden:polish"]["docs"], "CHANGELOG.md +1, README.md none: internal"),
+            ([{"file": "CHANGELOG.md", "none": "test only"}], "none: CHANGELOG.md: test only"),
+            ([{"file": "CHANGELOG.md", "none": "test only"}, {"file": "README.md", "none": "internal"}],
+             "none: CHANGELOG.md: test only, README.md: internal"),
+        ]
+        for docs, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(proof(run(replies=polished(docs=docs)), "docs"), expected)
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
@@ -267,7 +327,7 @@ class Stops(unittest.TestCase):
 
         self.assertEqual(output["result"]["stage"], "build")
         self.assertIn("FAILED (failures=1)", output["result"]["reason"])
-        self.assertNotIn("adversarial", labels(output))
+        self.assertNotIn("harden:attack", labels(output))
 
     # The reply judges every finding, so only the failing CI commands can stop it.
     def test_fix_that_isnt_green_stops(self):
@@ -289,22 +349,45 @@ class Stops(unittest.TestCase):
         self.assertNotIn("fix", stages(output))
 
     def test_agent_that_doesnt_return_stops(self):
-        output = run(replies=replies_with(simplify=None))
-
-        self.assertEqual(output["result"]["stage"], "simplify")
-        self.assertNotIn("style", labels(output))
+        for label in ("harden:attack", "harden:polish"):
+            with self.subTest(label=label):
+                output = run(replies=replies_with(**{label: None}))
+                self.assertEqual(output["result"]["stage"], "harden")
+                self.assertNotIn("review:correctness", labels(output))
         for label in ["plan", "build", "fix"]:
             with self.subTest(label=label):
                 output = run(replies=replies_with(**{label: None}))
                 self.assertEqual(output["result"]["stage"], label)
                 self.assertIn("didn't return", output["result"]["reason"])
 
-    def test_attack_that_isnt_green_stops_before_the_review(self):
-        replies = replies_with(adversarial={"testsAdded": 2, "bugsFixed": [], "green": False})
-        output = run(replies=replies)
+    def test_attack_that_isnt_green_stops_before_the_polish(self):
+        output = run(replies=attacked(green=False))
 
-        self.assertEqual(output["result"]["stage"], "adversarial")
+        self.assertEqual(output["result"]["stage"], "harden")
+        self.assertIn("attack", output["result"]["reason"])
+        self.assertNotIn("harden:polish", labels(output))
+        self.assertNotIn("harden", stages(output))
+
+    def test_harden_that_isnt_green_stops_before_the_review(self):
+        output = run(replies=polished(green=False))
+
+        self.assertEqual(output["result"]["stage"], "harden")
         self.assertNotIn("review:correctness", labels(output))
+        self.assertNotIn("harden", stages(output))
+
+    def test_L_harden_without_a_simplify_part_stops(self):
+        output = run(replies=polish_without("simplify"))
+
+        self.assertEqual(output["result"]["stage"], "harden")
+        self.assertIn("simplify", output["result"]["reason"])
+        self.assertNotIn("review:correctness", labels(output))
+
+    # An empty list would give an empty proof, which ledger.js doesn't take.
+    def test_docs_pass_without_an_entry_stops(self):
+        output = run(replies=polished(docs=[]))
+
+        self.assertEqual(output["result"]["stage"], "harden")
+        self.assertIn("docs", output["result"]["reason"])
 
     def test_review_lens_that_doesnt_return_stops_before_fix(self):
         output = run(replies=replies_with(**{"review:design": None}))
@@ -355,7 +438,7 @@ class Agents(unittest.TestCase):
     def test_work_stages_run_on_the_work_model(self):
         output = run()
 
-        for label in ["build", "adversarial", "docs", "fix", "simplify", "style"]:
+        for label in ["build", "harden:attack", "harden:polish", "fix"]:
             with self.subTest(label=label):
                 self.assertEqual(call(output, label)["model"], "work-model")
                 self.assertNotIn("effort", call(output, label))
@@ -401,10 +484,9 @@ class Agents(unittest.TestCase):
 
         self.assertEqual(call(output, "plan")["schema"]["properties"]["research"]["minItems"], 1)
         self.assertEqual(call(output, "build")["schema"]["properties"]["commands"]["minItems"], 1)
-        self.assertEqual(call(output, "docs")["schema"]["properties"]["docs"]["minItems"], 1)
 
     def test_docs_entry_needs_a_change_or_a_reason(self):
-        entry = call(run(), "docs")["schema"]["properties"]["docs"]["items"]
+        entry = call(run(), "harden:polish")["schema"]["properties"]["docs"]["items"]
 
         self.assertEqual(entry["anyOf"], [{"required": ["change"]}, {"required": ["none"]}])
 
@@ -424,10 +506,13 @@ class Agents(unittest.TestCase):
         output = run()
 
         self.assertEqual(output["phases"], [phase["title"] for phase in output["meta"]["phases"]])
+        self.assertEqual(output["phases"], ["Plan", "Build", "Harden", "Review", "Fix"])
         self.assertEqual(call(output, "plan")["phase"], "Plan")
+        self.assertEqual(call(output, "build")["phase"], "Build")
+        self.assertEqual(call(output, "harden:attack")["phase"], "Harden")
+        self.assertEqual(call(output, "harden:polish")["phase"], "Harden")
         self.assertEqual(call(output, "review:design")["phase"], "Review")
-        self.assertEqual(call(output, "adversarial")["phase"], "Attack")
-        self.assertEqual(call(output, "style")["phase"], "Polish")
+        self.assertEqual(call(output, "fix")["phase"], "Fix")
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
@@ -439,28 +524,40 @@ class Resume(unittest.TestCase):
     # The note goes only to the stage that stopped, so the stages before it keep their saved results.
     def test_resume_note_goes_only_to_its_stage(self):
         plain = run()["calls"]
-        resumed = run(resumeNotes={"simplify": "the helper is already inlined"})["calls"]
+        resumed = run(resumeNotes={"fix": "the BOM is already stripped"})["calls"]
 
         for before, after in zip(plain, resumed):
-            if after["label"] == "simplify":
+            if after["label"] == "fix":
                 self.assertNotEqual(before["prompt"], after["prompt"])
-                self.assertIn("the helper is already inlined", after["prompt"])
+                self.assertIn("the BOM is already stripped", after["prompt"])
             else:
                 self.assertEqual(before["prompt"], after["prompt"])
 
     # A 2nd stop keeps the note of the 1st, so the stages that already ran on the 1st resume keep their saved results.
     def test_resume_notes_of_2_stages_leave_the_other_prompts_alone(self):
-        first = run(resumeNotes={"adversarial": "2 tests are already written"})["calls"]
-        second = run(resumeNotes={"adversarial": "2 tests are already written",
-                                  "style": "the formatter already ran"})["calls"]
+        first = run(resumeNotes={"harden": "the formatter already ran"})["calls"]
+        second = run(resumeNotes={"harden": "the formatter already ran",
+                                  "fix": "the BOM is already stripped"})["calls"]
 
         for before, after in zip(first, second):
-            if after["label"] == "style":
-                self.assertIn("the formatter already ran", after["prompt"])
+            if after["label"] == "fix":
+                self.assertIn("the BOM is already stripped", after["prompt"])
                 self.assertNotEqual(before["prompt"], after["prompt"])
             else:
                 self.assertEqual(before["prompt"], after["prompt"])
-        self.assertIn("2 tests are already written", call({"calls": second}, "adversarial")["prompt"])
+        self.assertIn("the formatter already ran", call({"calls": second}, "harden:polish")["prompt"])
+
+    # A note keyed by the stage reaches both agents of Harden, a note keyed by the label only the one that stopped.
+    def test_resume_note_of_the_polish_leaves_the_attack_alone(self):
+        plain = run()["calls"]
+        resumed = run(resumeNotes={"harden:polish": "the formatter already ran"})["calls"]
+        both = run(resumeNotes={"harden": "the formatter already ran"})
+
+        self.assertEqual(call({"calls": plain}, "harden:attack"), call({"calls": resumed}, "harden:attack"))
+        self.assertIn("the formatter already ran", call({"calls": resumed}, "harden:polish")["prompt"])
+        for label in ("harden:attack", "harden:polish"):
+            with self.subTest(label=label):
+                self.assertIn("the formatter already ran", call(both, label)["prompt"])
 
     def test_meta_is_named_and_described(self):
         meta = run()["meta"]

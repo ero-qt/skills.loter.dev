@@ -32,8 +32,8 @@ In the read-back, give the size and the path in 1 line with the reason, like `si
 |---|---|---|
 | trivial | No logic changes. The compiler, formatter or tests prove it: rename, version bump, typo, tiny mechanical diff. | By hand. No review agent, no workflow. |
 | S | 1 behavior, no new public name, about 50 changed lines or fewer | By hand: test first, then 1 read-only review and a fix round |
-| M | Several behaviors, a new type that isn't public or a change to the public surface | Commit cycle: Plan, Build, attack tests, 1 review, Fix |
-| L | New feature, new public type, new dependency, new tool or more than about 300 lines | Full commit cycle: Plan in depth, Build, attack tests, docs, 4 reviewers, Fix, simplify, house style |
+| M | Several behaviors, a new type that isn't public or a change to the public surface | Commit cycle: Plan, Build, Harden, Review (1 reviewer), Fix |
+| L | New feature, new public type, new dependency, new tool or more than about 300 lines | Commit cycle: Plan in depth, Build, Harden, Review (4 reviewers), Fix |
 
 Put the models in the path line. Plan and review run on the strongest model the session offers, at low effort, and the work on a cheaper strong model. The `review-model` and `work-model` knobs override. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) who runs them.
 
@@ -44,11 +44,11 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 | Knob | Values | Default | What it changes |
 |---|---|---|---|
 | `autonomy` | `gated`, `auto` | `gated` | `auto` skips the commit gate. Only the user's words turn it on for 1 stretch of work. It never goes in the file. |
-| `docs` | `repo`, `on`, `off` | `repo` | The docs step. `repo` follows the repo's rules and files and suggests docs once for a new repo. `on` wants a doc change with every source change and the commit guard stops a commit without one. `off` skips the step. |
+| `docs` | `repo`, `on`, `off` | `repo` | The docs pass. `repo` follows the repo's rules and files and suggests docs once for a new repo. `on` wants a doc change with every source change and the commit guard stops a commit without one. `off` leaves it out. |
 | `issues` | `house`, `after-code`, `never` | `house` | The issue step |
 | `narrate` | `silent`, `milestones` | `silent` | `milestones` adds a 1-line note at each step for a user who can't watch the session |
 | `review-model` | a model and an effort | the strongest model, low effort | Plan and review agents, always read-only |
-| `work-model` | a model and an effort | the cheaper strong model | Build, Fix and the other stages |
+| `work-model` | a model and an effort | the cheaper strong model | Build, Harden and Fix |
 | `worktrees` | `off`, `parallel` | `off` | Independent work while a commit cycle runs goes in another worktree. `off` asks once per repo, `parallel` doesn't ask. |
 | `cleanup` | `ask`, `auto` | `ask` | Whether you ask before you delete a merged branch, locally and on the fork |
 | `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines. Set it when the house brief bans them. |

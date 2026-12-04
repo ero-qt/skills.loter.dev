@@ -11,7 +11,7 @@ import unittest
 # `python -m unittest tests.test_commit_guard` from the repo root doesn't put this folder on the path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_commit_cycle import proof, replies_with, run
+from test_commit_cycle import polished, proof, run
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills", "work-loop", "scripts"))
@@ -317,7 +317,7 @@ class CommitGuard(unittest.TestCase):
     def test_docs_record_of_the_commit_cycle_clears_the_docs_check(self):
         self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")
-        replies = replies_with(docs={"docs": [{"file": "CHANGELOG.md", "none": "internal refactor"}]})
+        replies = polished(docs=[{"file": "CHANGELOG.md", "none": "internal refactor"}])
         self.ledger("docs", proof(run(replies=replies), "docs"))
 
         self.assertIsNone(self.guard())
@@ -351,17 +351,16 @@ class CommitGuard(unittest.TestCase):
 
         self.assert_denied(self.guard("git commit -C a1b2c3d"), "docs")
 
-    # At docs repo the commit cycle skips the docs stage when the plan lists no doc. Its skip record is the reason.
-    def test_skip_record_of_the_docs_stage_clears_the_docs_warning_at_docs_repo(self):
+    # Docs is a pass of Harden and never a skipped stage, so only a `docs: none: <reason>` record is a reason.
+    def test_skip_record_doesnt_clear_the_docs_warning_at_docs_repo(self):
         self.stage("CHANGELOG.md", "# Changelog\n")
         self.git("commit", "-q", "-m", "Add changelog")
         self.stage("parser.py", "x = 1\n")
         self.ledger("skip", "docs: no doc affected")
 
-        self.assertIsNone(self.guard())
+        self.assert_warned(self.guard(), "docs")
 
-    # At docs on the docs agent always runs and only its `docs: none: <reason>` record counts.
-    def test_skip_record_of_the_docs_stage_doesnt_clear_the_docs_check_at_docs_on(self):
+    def test_skip_record_doesnt_clear_the_docs_check_at_docs_on(self):
         self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")
         self.ledger("skip", "docs: no doc affected")

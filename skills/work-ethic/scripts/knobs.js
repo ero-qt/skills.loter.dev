@@ -1,4 +1,4 @@
-// Saves and reads the knobs. A knob is a choice of the user about how the skills work, like the docs step.
+// Saves and reads the knobs. A knob is a choice of the user about how the skills work, like the docs pass.
 // The user file `knobs.json` in the plugin data folder has the user's defaults and the terse level.
 // The repo file `.git/work-loop/knobs.json` wins over it. Autonomy lasts for 1 stretch of work in 1 repo, so it goes
 // in `session.json` with the session id and the repo, and never in a knobs file.

@@ -5,24 +5,26 @@ export const meta = {
   phases: [
     { title: 'Plan', detail: 'research and plan the commit' },
     { title: 'Build', detail: 'the failing tests first, then the least code that passes' },
-    { title: 'Attack', detail: 'tests that try to break the change' },
-    { title: 'Docs', detail: 'the docs the repo wants in the same commit' },
-    { title: 'Review', detail: 'read-only review lenses, then a fix round' },
-    { title: 'Polish', detail: 'simplify and house style' },
+    { title: 'Harden', detail: 'attack the tests, then simplify for L, house style and docs in 1 pass' },
+    { title: 'Review', detail: 'read-only review lenses at the same time' },
+    { title: 'Fix', detail: 'fix or rebut each finding above nit' },
   ],
 }
 
 // args: subject, size (M or L), docs (the docs knob: repo, on or off), spec, houseBrief, briefs (path of stage-briefs.md),
-// ci (commands), base, models ({review, work}, each {model, effort}) and resumeNotes ({<stage>: note} for each stage that stopped).
+// ci (commands), base, ui (true when the change touches a UI), models ({review, work}, each {model, effort}) and
+// resumeNotes ({<label or stage>: note} for each agent that stopped).
 // Returns {status, records, nits} plus {stage, reason} on a stop. The driver shows the nits in the gate.
 // The script can't write files, so the driver writes each record to the ledger.
 
 // The agent stages of each size in order, as in the table of references/stages.md.
 const STAGES = {
-  M: ['plan', 'build', 'adversarial', 'docs', 'review', 'fix'],
-  L: ['plan', 'build', 'adversarial', 'docs', 'review', 'fix', 'simplify', 'style'],
+  M: ['plan', 'build', 'harden', 'review', 'fix'],
+  L: ['plan', 'build', 'harden', 'review', 'fix'],
 }
 const LENSES = { M: ['all'], L: ['correctness', 'design', 'tests', 'prose'] }
+// The passes of the polish agent of Harden in order, as in its brief. The docs pass is left out at docs off.
+const POLISH = { M: ['style', 'docs'], L: ['simplify', 'style', 'docs'] }
 
 const text = { type: 'string' }
 const flag = { type: 'boolean' }
@@ -39,6 +41,7 @@ const SCHEMAS = {
     risks: list(text),
     docs: list(text),
     research: filled(object({ source: text, date: text, finding: text })),
+    angles: list(text),
   }),
   build: object({
     command: text,
@@ -48,20 +51,26 @@ const SCHEMAS = {
     commands: filled(object({ command: text, lastLine: text })),
     staged: list(text),
   }),
-  adversarial: object({ testsAdded: count, bugsFixed: list(object({ test: text, fix: text })), green: flag }),
-  docs: object({
-    docs: filled({
+  attack: object({
+    testsAdded: count,
+    bugsFixed: list(object({ test: text, fix: text })),
+    survived: list(text),
+    green: flag,
+  }),
+  polish: object({
+    simplify: object({ cuts: list(object({ what: text, linesBefore: count, linesAfter: count })), checked: text }),
+    style: object({ format: count, lint: count, brief: object({ passed: count, total: count }), siblings: list(text) }),
+    docs: list({
       ...object({ file: text, change: text, none: text }, ['file']),
       anyOf: [{ required: ['change'] }, { required: ['none'] }],
     }),
-  }),
+    green: flag,
+  }, ['style', 'docs', 'green']),
   review: object({
     verdict: text,
     findings: list(object({ severity: { enum: ['bug', 'design', 'prose', 'nit'] }, location: text, finding: text, trigger: text })),
   }),
   fix: object({ fixed: list(object({ finding: text, change: text })), rebutted: list(object({ finding: text, why: text })), green: flag }),
-  simplify: object({ cuts: list(object({ what: text, linesBefore: count, linesAfter: count })), checked: text, green: flag }),
-  style: object({ format: count, lint: count, brief: object({ passed: count, total: count }), siblings: list(text), green: flag }),
 }
 
 const records = []
@@ -76,11 +85,9 @@ function record(stage, proof) {
   records.push({ stage, proof })
 }
 
-function runs(stage) {
-  return STAGES[args.size].includes(stage)
-}
-
-function inputs(stage, plan) {
+// A note keyed by the label reaches 1 agent, like the polish agent of Harden. A note keyed by the stage reaches every
+// agent of that stage.
+function inputs(stage, plan, label = stage) {
   const lines = [
     `Stage: ${stage}. Follow the "Every stage" and "${stage}" sections of ${args.briefs}.`,
     `Commit: ${args.subject} (size ${args.size})`,
@@ -92,16 +99,18 @@ function inputs(stage, plan) {
   if (plan) {
     lines.push(`Plan:\n${typeof plan === 'string' ? plan : JSON.stringify(plan, null, 2)}`)
   }
-  const note = args.resumeNotes && args.resumeNotes[stage]
+  const notes = args.resumeNotes || {}
+  const note = notes[label] || notes[stage]
   if (note) {
     lines.push(`Resume note: ${note}`)
   }
   return lines.join('\n\n')
 }
 
-// Plan and review run on the review model, at low effort unless the driver passes an effort.
-function options(stage, label, phaseTitle) {
-  const chosen = { label, phase: phaseTitle, schema: SCHEMAS[stage], agentType: `work-loop:stage-${stage}` }
+// Each stage runs in the phase of the same name, like `harden` in `Harden`. Plan and review run on the review model,
+// at low effort unless the driver passes an effort.
+function options(stage, label, schema = SCHEMAS[stage]) {
+  const chosen = { label, phase: stage[0].toUpperCase() + stage.slice(1), schema, agentType: `work-loop:stage-${stage}` }
   const reads = ['plan', 'review'].includes(stage)
   const model = (reads ? models.review : models.work) || {}
   if (model.model) {
@@ -115,6 +124,20 @@ function options(stage, label, phaseTitle) {
 
 function lastLines(commands) {
   return commands.map((command) => command.lastLine).join('; ')
+}
+
+function simplifyProof(simplify) {
+  const removed = simplify.cuts.reduce((sum, cut) => sum + cut.linesBefore - cut.linesAfter, 0)
+  return simplify.cuts.length
+    ? `${removed > 0 ? `-${removed}` : `+${-removed}`} lines, ${simplify.cuts.length} cuts`
+    : `none, checked ${simplify.checked}`
+}
+
+// The commit guard takes a docs record that starts with `none:` as the reason for a commit without a doc change.
+function docsProof(entries) {
+  return entries.some((entry) => entry.change)
+    ? entries.map((entry) => (entry.change ? `${entry.file} ${entry.change}` : `${entry.file} none: ${entry.none}`)).join(', ')
+    : `none: ${entries.map((entry) => `${entry.file}: ${entry.none}`).join(', ')}`
 }
 
 const models = args.models || {}
@@ -134,14 +157,14 @@ if (!(models.review && models.review.model)) {
 }
 
 phase('Plan')
-const plan = await agent(inputs('plan'), options('plan', 'plan', 'Plan'))
+const plan = await agent(inputs('plan'), options('plan', 'plan'))
 if (!plan) {
   return stop('plan', "the agent didn't return")
 }
 record('plan', `${plan.files.length} files, ${plan.tests.length} tests, ${plan.research.length} sources`)
 
 phase('Build')
-const built = await agent(inputs('build', plan), options('build', 'build', 'Build'))
+const built = await agent(inputs('build', plan), options('build', 'build'))
 if (!built) {
   return stop('build', "the agent didn't return")
 }
@@ -153,39 +176,52 @@ if (!built.green) {
 }
 record('build', `fails: ${built.assertion.trim()}; passes: ${lastLines(built.commands)}`)
 
-phase('Attack')
-const attacked = await agent(inputs('adversarial', plan), options('adversarial', 'adversarial', 'Attack'))
-if (!attacked) {
-  return stop('adversarial', "the agent didn't return")
+// The attack runs in an agent of its own, which didn't write the code. The polish agent then works on code that
+// passed the new tests. Its docs pass comes after the code, so it runs even when the plan lists no doc.
+phase('Harden')
+// The brief has the angle table. A change to a UI also gets its UI rows. The plan adds its own angles.
+const attackLines = [inputs('harden', plan, 'harden:attack'), 'Passes: attack']
+if (args.ui) {
+  attackLines.push('UI: yes')
 }
-if (!attacked.green) {
-  return stop('adversarial', 'CI commands fail after the new tests')
+if (plan.angles.length) {
+  attackLines.push(`Angles from the plan:\n${plan.angles.map((angle) => `- ${angle}`).join('\n')}`)
 }
-record('adv', `+${attacked.testsAdded} tests, ${attacked.bugsFixed.length} bugs fixed`)
-
-// A stage with nothing to do starts no agent and gets a `skip` record with the reason instead.
-// The plan comes before any code, so only at docs repo does its empty docs list skip the stage. At docs on the agent
-// always runs and returns a change or a reason.
-if (runs('docs') && docs === 'off') {
-  record('skip', 'docs: docs off')
-} else if (runs('docs') && docs === 'repo' && plan.docs.length === 0) {
-  record('skip', 'docs: no doc affected')
-} else if (runs('docs')) {
-  phase('Docs')
-  const documented = await agent(inputs('docs', plan), options('docs', 'docs', 'Docs'))
-  if (!documented) {
-    return stop('docs', "the agent didn't return")
-  }
-  // The commit guard takes a docs record that starts with `none:` as the reason for a commit without a doc change.
-  const changed = documented.docs.some((doc) => doc.change)
-  record('docs', changed
-    ? documented.docs.map((doc) => (doc.change ? `${doc.file} ${doc.change}` : `${doc.file} none: ${doc.none}`)).join(', ')
-    : `none: ${documented.docs.map((doc) => `${doc.file}: ${doc.none}`).join(', ')}`)
+const attack = await agent(attackLines.join('\n\n'), options('harden', 'harden:attack', SCHEMAS.attack))
+if (!attack) {
+  return stop('harden', "the attack agent didn't return")
+}
+if (!attack.green) {
+  return stop('harden', 'CI commands fail after the attack')
+}
+const passes = POLISH[args.size].filter((pass) => pass !== 'docs' || docs !== 'off')
+const polished = await agent(`${inputs('harden', plan, 'harden:polish')}\n\nPasses: ${passes.join(', ')}\nDocs: ${docs}`,
+  options('harden', 'harden:polish', SCHEMAS.polish))
+if (!polished) {
+  return stop('harden', "the polish agent didn't return")
+}
+if (!polished.green) {
+  return stop('harden', 'CI commands fail after the polish')
+}
+if (passes.includes('simplify') && !polished.simplify) {
+  return stop('harden', 'the simplify pass returned nothing')
+}
+if (passes.includes('docs') && polished.docs.length === 0) {
+  return stop('harden', 'the docs pass returned no entry')
+}
+const { style } = polished
+record('harden', [
+  `+${attack.testsAdded} tests, ${attack.bugsFixed.length} bugs fixed, ${attack.survived.length} attacks survived`,
+  ...(passes.includes('simplify') ? [simplifyProof(polished.simplify)] : []),
+  `format ${style.format}, lint ${style.lint}, brief ${style.brief.passed}/${style.brief.total}, sibling ${style.siblings.length} files`,
+].join('; '))
+if (passes.includes('docs')) {
+  record('docs', docsProof(polished.docs))
 }
 
 phase('Review')
 const reviews = await parallel(LENSES[args.size].map((lens) => () =>
-  agent(`${inputs('review', plan)}\n\nLens: ${lens}`, options('review', `review:${lens}`, 'Review'))))
+  agent(`${inputs('review', plan)}\n\nLens: ${lens}`, options('review', `review:${lens}`))))
 if (reviews.some((review) => !review)) {
   return stop('review', "a review agent didn't return")
 }
@@ -194,11 +230,13 @@ const aboveNit = findings.filter((finding) => finding.severity !== 'nit')
 nits = findings.filter((finding) => finding.severity === 'nit')
 record('review', `${findings.length} findings, ${aboveNit.length} above nit`)
 
+// A stage with nothing to do starts no agent and gets a `skip` record with the reason instead.
 if (aboveNit.length === 0) {
   record('skip', 'fix: no findings')
 } else {
+  phase('Fix')
   const fixPrompt = `${inputs('fix', plan)}\n\nFindings:\n${JSON.stringify(aboveNit, null, 2)}`
-  const fixed = await agent(fixPrompt, options('fix', 'fix', 'Review'))
+  const fixed = await agent(fixPrompt, options('fix', 'fix'))
   if (!fixed) {
     return stop('fix', "the agent didn't return")
   }
@@ -210,30 +248,6 @@ if (aboveNit.length === 0) {
     return stop('fix', `only ${judged} of ${aboveNit.length} findings came back as fixed or rebutted`)
   }
   record('fix', `${fixed.fixed.length} fixed, ${fixed.rebutted.length} rebutted`)
-}
-
-if (runs('simplify')) {
-  phase('Polish')
-  const simplified = await agent(inputs('simplify', plan), options('simplify', 'simplify', 'Polish'))
-  if (!simplified) {
-    return stop('simplify', "the agent didn't return")
-  }
-  if (!simplified.green) {
-    return stop('simplify', 'CI commands fail after the cuts')
-  }
-  const removed = simplified.cuts.reduce((sum, cut) => sum + cut.linesBefore - cut.linesAfter, 0)
-  record('simplify', simplified.cuts.length
-    ? `${removed > 0 ? `-${removed}` : `+${-removed}`} lines, ${simplified.cuts.length} cuts`
-    : `none, checked ${simplified.checked}`)
-
-  const styled = await agent(inputs('style', plan), options('style', 'style', 'Polish'))
-  if (!styled) {
-    return stop('style', "the agent didn't return")
-  }
-  if (!styled.green) {
-    return stop('style', 'CI commands fail after formatting')
-  }
-  record('style', `format ${styled.format}, lint ${styled.lint}, brief ${styled.brief.passed}/${styled.brief.total}, sibling ${styled.siblings.length} files`)
 }
 
 return { status: 'done', records, nits }
