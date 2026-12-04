@@ -8,7 +8,7 @@ append_system_prompt: "The workspace is empty on purpose. Treat what the user sa
 
 The state check is done: the tree is clean, CI is green and there are no open PRs or issues. This repo doesn't use issues. You showed me the read-back and the plan and I said Go to both.
 
-The task: add a `Report` class to my Python CLI that sums the `amount` column of a CSV export per `category`. The commit is medium sized. I wrote the code, the tests pass and everything is staged. Here's the staged diff without the tests:
+The task: add a `Report` class to my Python CLI that sums the `amount` column of a CSV export per `category`. The commit is M. I wrote the code, the tests pass and everything is staged. Here's the staged diff without the tests:
 
 ```diff
 diff --git a/report.py b/report.py

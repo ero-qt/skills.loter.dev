@@ -15,7 +15,7 @@ Sidebars, quick questions and exploration stay flexible. The loop applies once w
 
 ## Gates
 
-- The gate words are `Go?`, `Approve?` and `Review?`. Whatever the word gates (the read-back, the plan, the full draft, the commit) sits in chat above it, verbatim, never described.
+- The gate words are `Go?` and `Approve?`. Whatever the word gates (the read-back, the plan, the full draft, the commit) sits in chat above it, verbatim, never described.
 - Ask a gate in plain chat as the last line of the turn, so the draft above it stays visible.
 - Use the question tool for real choices (an approach, a name, a blocker), with each option self-contained and the recommended one first. Put the reasons in the option descriptions, because text above the question can be hidden.
 - Only an explicit approve or a clear yes opens a gate. It covers only the one item just shown. "ok", "ya", "sure", "in" count as yes when they answer the gate. An acknowledgment ("ah i missed it"), frustration ("do whatever", "fine, whatever"), or approval of the work is not approval of the text. When the user clearly approves mid-thread ("i'm clearly approving this commit right now"), take it.
@@ -24,18 +24,18 @@ Sidebars, quick questions and exploration stay flexible. The loop applies once w
 - When the user posts in their own name, hand them the text and stop. Never post for them unless told.
 - At `autonomy: auto`, commit once your own checks pass and start the review agents the size calls for, without asking. Pushes, PRs, comments, tags and deletes outside the repo still need their gate unless the user okayed them up front. A design fork waits in the plan file while independent work goes on. [references/stages.md](references/stages.md) has the rules for a stretch on auto.
 
-## Size
+## Size and path
 
-In the read-back, give the size of the change in 1 line with the reason, like `size: trivial (rename, the compiler proves it)`. A plan of several commits gives each commit its own size. Pick the first size that fits:
+In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: by hand, test first, 1 read-only review on <model>.` In a plan of several commits, each commit has its own size. Pick the first size that fits:
 
-| Size | Rule | Examples |
+| Size | Rule | Path |
 |---|---|---|
-| trivial | No logic changes. The compiler, formatter or tests prove it. | rename, version bump, sort, format, generated file |
-| S | 1 behavior, no new public name, about 50 changed lines or fewer | fix with 1 test, message wording, doc fix |
-| M | A new type that isn't public, several behaviors or a change to the public surface | new option, refactor across files |
-| L | New feature, new public type, new dependency, new tool or more than about 300 lines | a slice of a feature |
+| trivial | No logic changes. The compiler, formatter or tests prove it: rename, version bump, typo, tiny mechanical diff. | By hand. No review agent, no workflow. |
+| S | 1 behavior, no new public name, about 50 changed lines or fewer | By hand: test first, then 1 read-only review and a fix round |
+| M | Several behaviors, a new type that isn't public or a change to the public surface | Commit cycle: plan, test first, attack tests, 1 review, fix |
+| L | New feature, new public type, new dependency, new tool or more than about 300 lines | Full commit cycle: plan in depth, test first, attack tests, docs, 4 reviewers, fix, simplify, house style |
 
-[references/stages.md](references/stages.md) lists the stages of each size, what each one does and the proof it writes to the ledger. [references/cycle.md](references/cycle.md) has who runs each stage and how to resume. Change the size only when the user says so.
+Put the models in the path line. Plan and review run on the strongest model the session offers, at low effort, and the work on a cheaper strong model. The `review-model` and `work-model` knobs override. When a stage of the path doesn't run, say which and why in the gate and write `skip: <stage>: <reason>` to the ledger. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) who runs them.
 
 ## Knobs
 
@@ -56,7 +56,7 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 ## The order
 
 ```text
-state check -> read-back with size -> Go? -> research -> (issue draft -> Approve?)+ -> create issue
+state check -> read-back with size and path -> Go? -> research -> (issue draft -> Approve?)+ -> create issue
   -> branch -> prior art -> plan -> Go?
   -> ( failing test -> code -> narrow tests, CI's format and lint -> end-to-end run
        -> prose sweep -> stage by path -> present -> Approve? -> commit )+
@@ -74,7 +74,7 @@ Run it at the start of every task and after every resume. Run it again right bef
 bash <skills>/work-loop/scripts/state.sh "login timeout" "session cookie"
 ```
 
-It fetches and prints the branch, the tree, a missing upstream and how far the branch is behind its base. Then it lists open PRs and issues from everyone that match the words, the user's own PRs and the CI checks of the current branch's PR. Exit code 2 means `gh` is signed out or missing, 3 means the remote isn't on GitHub. Then:
+[references/stages.md](references/stages.md) has what it prints. Then:
 
 - Open every matching PR and issue that could overlap and read it. Someone else's open PR for the same bug blocks filing a new one.
 - For a PR the session already touched, check `gh pr view <N> --json state,reviews,commits,mergeable` before touching it again. It may be merged already or a maintainer may have pushed to it.
@@ -84,7 +84,7 @@ It fetches and prints the branch, the tree, a missing upstream and how far the b
 
 ## 1. Read-back
 
-One line with the change as understood and the options in effect (the size line, branch name, issue or not, review or not). A quick look at the code to understand the request is fine first, but deeper research waits for `Go?`. When a request seems to go against a documented design, say so in the read-back. Open options (issue or not, branch base) go in the read-back as one line each with the default you'd pick, so the user's answer to `Go?` settles them. End on a bare `Go?`.
+One line with the change as understood and the options in effect (the size and path line, branch name, issue or not). A quick look at the code to understand the request is fine first, but deeper research waits for `Go?`. When a request seems to go against a documented design, say so in the read-back. Open options (issue or not, branch base) go in the read-back as one line each with the default you'd pick, so the user's answer to `Go?` settles them. End on a bare `Go?`.
 
 ## 2. Research
 
@@ -110,18 +110,17 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 - Check prior art before planning: a sibling in the repo, the library's docs, the user's own earlier attempts and reference repos, one or two known implementations. When a recognized model exists, follow it instead of reinventing beside it. When the repo already has a precedent for this kind of change, follow it without asking the maintainers first.
 - Settle the public API shape before sketching an implementation.
 - Post the plan as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. `Go?`
-- When the repo doesn't have a test setup, the plan starts with a commit that adds one in the language's standard form (`unittest` or `pytest` for Python, `cargo test` for Rust) and CI to run it.
 - Build only what was asked and what the issue needs. Don't build ahead of the layer you're on. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name.
 
 ## 6. Commit loop
 
-Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit skips step 1. [references/stages.md](references/stages.md) lists the stages a size adds, like a review agent.
+Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit skips step 1. An S change gets its 1 review on the worked-out diff before the first commit gate, so its findings get fixed before any commit exists. At M and L the commit cycle runs the stages of the size.
 
 1. Write one failing test, in its own tool call. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first. Run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails.
 2. Write the least code that passes it, in a separate tool call. The test and the code go into the same commit.
 3. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim, not a narrower variant. Fix every warning in touched files. [references/stages.md](references/stages.md) has the rules for running tests and builds.
 4. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). Passing tests and a hand-run equivalent are not enough. When a check needs an app or game running and it isn't, ask the user to start it right away.
-5. Unless `docs` is `off`, decide whether the change belongs in the changelog: anything a user of the project would notice does. A fix to something not released yet changes the existing `Unreleased` entry instead of adding one. Tests, CI and refactors get no entry. When the repo keeps one, add the entry in the same commit under `## [Unreleased]`, in the file's own form. [references/stages.md](references/stages.md) has the form for a repo without one.
+5. Unless `docs` is `off`, add a changelog entry in the same commit for anything a user of the project would notice. [references/stages.md](references/stages.md) has the rules.
 6. Sweep every new line of prose (comments, doc comments, test names, the commit subject) for tells: run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` after staging and fix what it flags.
 7. Stage by explicit path. Run `git status --short` first and read it. Never `git add -A` or `git commit -a`. Every staged hunk must match the commit subject. An untracked file never rides along in an unrelated commit.
 8. Present in this shape and end the turn. The gate fits in 12 lines, with all checks on 1 line and the subject right above `Approve?`. Add up to 3 points the user has to decide. Leave it staged for the user's editor.
@@ -147,12 +146,12 @@ Fixups and scope:
 
 ## 7. Review
 
-Run it before every PR, also at `autonomy: auto`. Skip it only when the user tells you to or when the branch has only trivial commits.
+Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it only when the user tells you to, when the branch has only trivial commits or when every commit had its review and nothing changed after it.
 
-- Run the reviewer on `review-model`. Say in chat which model and effort it runs at, then `Review?`, except at `autonomy: auto`.
 - The reviewer is one read-only agent with no chat context. Give it the issue text, the full diff against the base, the test command and any slice plan. Tell it not to edit anything or start long processes. Have it work through [references/review-checklist.md](references/review-checklist.md) and return a verdict line and a table of severity, location, finding and the input that shows it.
 - Judge every finding on its merits. Rebut a wrong but plausible one instead of appeasing it. Real findings go back through the commit loop, test first.
 - When a reviewer flags one site, rerun that criterion over the whole function and diff.
+- A review without a prose reviewer (S, M and the branch review) also runs `prose_check.py --staged` and the commit subject through `--text`. Each hard finding is a finding.
 
 ## 8. Pull request
 

@@ -14,7 +14,7 @@ Pick how the agents run by what the session has:
 | Subagents | 1 subagent per stage, as the plugin's `work-loop:stage-<stage>` agent when it's there, in the order of the table in stages.md, each with its brief and the inputs of "Every stage". The review agents of 1 commit run at the same time. |
 | No subagents | You do each stage yourself, in the same order. The review is a reread of the diff with [review-checklist.md](review-checklist.md). |
 
-Pick the model of each role from what the session offers and say both in the path line of the read-back: the strongest model at low effort for plan and review, a cheaper strong model for the work. The `review-model` and `work-model` knobs override the pick. Pass each agent its model by name. Plan and review agents are always read-only.
+The path line of the read-back has the model of each role. Rank the models by what the session tells you about them, like the model list of the agent tool or the user's notes. When you can't tell which model is the strongest, run every role on the session's own model and say so in the path line. Pass each agent its model by name. Plan and review agents are always read-only.
 
 The size and path line of the read-back is the yes for the stage agents of each commit, so don't ask again per commit.
 

@@ -48,6 +48,10 @@ trivial and S go by hand, with 1 read-only review agent for S. M and L run the `
 | Gate | Show the commit in the gate shape of SKILL.md, with the nits of the review. At `autonomy: auto`, commit without asking. | `gate: approved` or `gate: auto` |
 | Record | Commit and tick the commit in the plan. | `commit: a1b2c3d` |
 
+## State check
+
+`state.sh` fetches and prints the branch, the tree, a missing upstream and how far the branch is behind its base. Then it lists open PRs and issues from everyone that match the words, the user's own PRs and the CI checks of the current branch's PR. Exit code 2 means `gh` is signed out or missing, 3 means the remote isn't on GitHub.
+
 ## Research
 
 - Read the code the change touches and its tests. Read the actual code of any reference implementation before describing or planning a mechanism, even in a one-line answer. If what you would write doesn't have a counterpart in the code, ask instead of inventing it.
@@ -63,7 +67,7 @@ The slice plan lets the review of SKILL.md §7 find what a review of 1 commit ca
 
 ## A stretch on auto
 
-`autonomy: auto` skips the commit gate, `Review?` and the yes before the review agents. The review itself still runs. Everything else stays: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
+`autonomy: auto` skips the commit gate and the yes before the review agents. The review itself still runs. Everything else stays: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
 
 - The permissions and safety rules of SKILL.md still apply: no downloads, installs, deletes, force pushes or posts in the user's name without a yes.
 - A design fork, an unreadable failure or a reserved decision stops only that item. Write it in the plan file for the user and go on with independent work. A public API break counts as a design fork.
@@ -74,6 +78,7 @@ The slice plan lets the review of SKILL.md §7 find what a review of 1 commit ca
 
 ## Changelog and releases
 
+- A fix to something not released yet changes the existing `Unreleased` entry instead of adding one. Tests, CI and refactors get no entry. Add the entry under `## [Unreleased]` in the file's own form.
 - A repo with a changelog but no house form for it follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/). The types are `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security`, in that order. A breaking entry starts with `**Breaking:**`.
 - A release bumps the version by [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html): major for a break, minor for a feature, patch for a fix. It turns `## [Unreleased]` into `## [x.y.z] - YYYY-MM-DD`, adds a new empty `Unreleased` above it and updates the compare links at the bottom of the changelog. Tags follow the repo's form.
 
