@@ -27,7 +27,7 @@ Opening the file with `utf-8-sig` would strip the BOM before the header check ru
 
 ## PR bodies
 
-The reviewer knows from the title what the PR does, so the body only has what the diff doesn't show. Each of these has a different build.
+The reviewer knows from the title what the PR does, so the body only has what the diff doesn't show, plus a short intro when it has a table, a bullet list or `###` parts. Each of these has a different build.
 
 A reason and a doubt:
 
@@ -68,6 +68,8 @@ Separate changes:
 Title: `Tidy up the release workflow`
 
 ```markdown
+Gets the release workflow ready for the 2.0 tag. The 1.9 run waited an hour in the queue before it failed. Every push to `main` also started a publish job.
+
 - pin the actions to commit hashes
 - drop the macOS 12 runner, GitHub retired it
 - upload the checksum file next to the binaries
@@ -121,13 +123,35 @@ Loads plugins lazily, which significantly improves startup performance. Cold sta
 Typed:
 
 ```markdown
-Plugins load on first use now.
+Plugins load on first use now instead of all at startup. The editor took almost 2 seconds to open with 40 plugins installed.
 
 | | Before | After |
 |---|---|---|
 | Cold start | 1.8 s | 0.6 s |
 | Warm start | 0.9 s | 0.3 s |
 | Memory | 210 MB | 140 MB |
+```
+
+A label where the intro belongs, then the same body with an intro:
+
+```markdown
+1 scale instead of 2 knobs:
+
+| `--scale` | Width | Height |
+|---|---|---|
+| `0.5` | half | half |
+| `1` | as is | as is |
+| `2` | double | double |
+```
+
+```markdown
+Replaces `--width-scale` and `--height-scale` with 1 `--scale` option that resizes both sides. People often set only 1 of the 2 options and got stretched thumbnails.
+
+| `--scale` | Width | Height |
+|---|---|---|
+| `0.5` | half | half |
+| `1` | as is | as is |
+| `2` | double | double |
 ```
 
 ## Commit subjects
