@@ -4,9 +4,16 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
+# `python -m unittest tests.test_commit_guard` from the repo root doesn't put this folder on the path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from test_commit_cycle import proof, replies_with, run
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills", "work-loop", "scripts"))
 GUARD = os.path.join(SCRIPTS, "commit-guard.js")
 LEDGER = os.path.join(SCRIPTS, "ledger.js")
@@ -73,6 +80,12 @@ class CommitGuard(unittest.TestCase):
                                 capture_output=True, encoding="utf-8", env=self.env)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)["hookSpecificOutput"] if result.stdout.strip() else None
+
+    def assert_warned(self, output, *words):
+        self.assertIsNotNone(output, "the commit went through without a warning")
+        self.assertNotIn("permissionDecision", output)
+        for word in words:
+            self.assertIn(word, output["additionalContext"])
 
     def assert_denied(self, output, *words):
         self.assertIsNotNone(output, "the commit went through")
@@ -274,26 +287,15 @@ class CommitGuard(unittest.TestCase):
 
         self.assertIsNone(self.guard())
 
-    # At loop strict with docs on, source without a doc change is denied.
-    def test_source_without_docs_is_denied_at_strict(self):
-        self.set_knobs(docs="on", loop="strict")
+    # At docs on, source without a doc change is denied.
+    def test_source_without_docs_is_denied_at_docs_on(self):
+        self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")
 
         self.assert_denied(self.guard(), "docs", "ledger.js")
 
-    # Below strict the same commit goes through with a warning for Claude.
-    def test_source_without_docs_warns_below_strict(self):
-        self.set_knobs(docs="on", loop="standard")
-        self.stage("parser.py", "x = 1\n")
-
-        output = self.guard()
-
-        self.assertIsNotNone(output)
-        self.assertNotIn("permissionDecision", output)
-        self.assertIn("docs", output["additionalContext"])
-
     def test_ledger_reason_clears_the_docs_check(self):
-        self.set_knobs(docs="on", loop="strict")
+        self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")
         subprocess.run([NODE, LEDGER, "add", "docs", "none: internal refactor"], cwd=self.repo, env=self.env,
                        check=True, capture_output=True)
@@ -302,7 +304,7 @@ class CommitGuard(unittest.TestCase):
 
     # A ledger record from before the last commit doesn't count for this one.
     def test_ledger_reason_of_an_earlier_commit_doesnt_count(self):
-        self.set_knobs(docs="on", loop="strict")
+        self.set_knobs(docs="on")
         subprocess.run([NODE, LEDGER, "add", "docs", "none: internal refactor"], cwd=self.repo, env=self.env,
                        check=True, capture_output=True)
         self.stage("a.md", "A\n")
@@ -313,24 +315,75 @@ class CommitGuard(unittest.TestCase):
 
     # The commit-cycle workflow writes the docs record, so its form has to clear this check.
     def test_docs_record_of_the_commit_cycle_clears_the_docs_check(self):
-        from test_commit_cycle import proof, replies_with, run
-
-        self.set_knobs(docs="on", loop="strict")
+        self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")
         replies = replies_with(docs={"docs": [{"file": "CHANGELOG.md", "none": "internal refactor"}]})
         self.ledger("docs", proof(run(replies=replies), "docs"))
 
         self.assertIsNone(self.guard())
 
+    # A fix before the PR is a fixup of the commit it repairs, and it goes through the same checks.
+    def test_fixup_commit_is_checked_like_any_commit(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_denied(self.guard("git commit --fixup HEAD"), "docs")
+
+    def test_fixup_with_a_ledger_reason_passes_the_docs_check(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("docs", "none: fixup of a1b2c3d, the changelog entry still fits")
+
+        self.assertIsNone(self.guard("git commit --fixup HEAD"))
+
+    # A rebuild of the branch commits each folded commit again on a new HEAD, and the docs reason is written again.
+    def test_reflow_record_passes_the_docs_check_of_a_rebuilt_commit(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("docs", "none: reflow of a1b2c3d")
+
+        self.assertIsNone(self.guard("git commit -C a1b2c3d"))
+        self.assertIsNone(self.guard('git commit --amend -m "Add the export command"'))
+
+    def test_rebuilt_commit_without_a_record_is_denied_at_docs_on(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_denied(self.guard("git commit -C a1b2c3d"), "docs")
+
+    # At docs repo the commit cycle skips the docs stage when the plan lists no doc. Its skip record is the reason.
+    def test_skip_record_of_the_docs_stage_clears_the_docs_warning_at_docs_repo(self):
+        self.stage("CHANGELOG.md", "# Changelog\n")
+        self.git("commit", "-q", "-m", "Add changelog")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("skip", "docs: no doc affected")
+
+        self.assertIsNone(self.guard())
+
+    # At docs on the docs agent always runs and only its `docs: none: <reason>` record counts.
+    def test_skip_record_of_the_docs_stage_doesnt_clear_the_docs_check_at_docs_on(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("skip", "docs: no doc affected")
+
+        self.assert_denied(self.guard(), "docs")
+
+    def test_skip_record_of_another_stage_doesnt_clear_the_docs_check(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("skip", "fix: no findings")
+
+        self.assert_denied(self.guard(), "docs")
+
     def test_ledger_record_without_a_reason_doesnt_count(self):
-        self.set_knobs(docs="on", loop="strict")
+        self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")
         subprocess.run([NODE, LEDGER, "add", "docs", "none:"], cwd=self.repo, env=self.env, capture_output=True)
 
         self.assert_denied(self.guard(), "docs")
 
     def test_source_with_a_doc_change_passes(self):
-        self.set_knobs(docs="on", loop="strict")
+        self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")
         self.stage("CHANGELOG.md", "# Changelog\n\n- Add parser.\n")
 
@@ -338,7 +391,7 @@ class CommitGuard(unittest.TestCase):
 
     # Test-only and CI-only commits don't need docs.
     def test_test_and_ci_only_commits_pass(self):
-        self.set_knobs(docs="on", loop="strict")
+        self.set_knobs(docs="on")
 
         for name in ["tests/test_parser.py", "src/parser.test.ts", "Parser.Tests/ParserTests.cs",
                      ".github/workflows/ci.yml"]:
@@ -349,7 +402,7 @@ class CommitGuard(unittest.TestCase):
 
     # Lock files, dotfile config and license files never need a doc change, so they aren't logged as slips either.
     def test_lock_dotfile_and_license_commits_pass(self):
-        self.set_knobs(docs="on", loop="standard")
+        self.set_knobs(docs="on")
 
         for name in [".gitignore", "package-lock.json", ".editorconfig", "LICENSE", "web/yarn.lock"]:
             with self.subTest(name=name):
@@ -358,31 +411,30 @@ class CommitGuard(unittest.TestCase):
                 self.assertIsNone(self.guard())
         self.assertEqual(self.slips(), [])
 
-    # The default docs value `repo` turns the check on when the repo keeps a changelog.
-    def test_docs_repo_is_on_with_a_changelog(self):
-        self.set_knobs(loop="strict")
+    # The default docs value `repo` turns the check on when the repo keeps a changelog, and there it only warns.
+    def test_source_without_docs_warns_at_docs_repo(self):
         self.stage("CHANGELOG.md", "# Changelog\n")
         self.git("commit", "-q", "-m", "Add changelog")
         self.stage("parser.py", "x = 1\n")
 
-        self.assert_denied(self.guard(), "docs")
+        self.assert_warned(self.guard(), "docs", "ledger.js")
 
     def test_docs_repo_finds_the_changelog_from_a_subfolder(self):
-        self.set_knobs(loop="strict")
+        self.set_knobs(docs="repo")
         self.stage("CHANGELOG.md", "# Changelog\n")
         self.git("commit", "-q", "-m", "Add changelog")
         self.stage("src/parser.py", "x = 1\n")
 
-        self.assert_denied(self.guard(cwd=os.path.join(self.repo, "src")), "docs")
+        self.assert_warned(self.guard(cwd=os.path.join(self.repo, "src")), "docs")
 
     def test_docs_repo_is_off_without_a_changelog(self):
-        self.set_knobs(loop="strict")
+        self.set_knobs(docs="repo")
         self.stage("parser.py", "x = 1\n")
 
         self.assertIsNone(self.guard())
 
     def test_docs_off_skips_the_check(self):
-        self.set_knobs(docs="off", loop="strict")
+        self.set_knobs(docs="off")
         self.stage("parser.py", "x = 1\n")
 
         self.assertIsNone(self.guard())
@@ -390,16 +442,17 @@ class CommitGuard(unittest.TestCase):
     # The repo's knobs win over the user's defaults in the plugin data folder.
     def test_repo_knobs_win_over_user_knobs(self):
         with open(os.path.join(self.data, "knobs.json"), "w", encoding="utf-8") as file:
-            json.dump({"docs": "on", "loop": "strict"}, file)
+            json.dump({"docs": "on"}, file)
         self.stage("parser.py", "x = 1\n")
 
         self.assert_denied(self.guard(), "docs")
-        self.set_knobs(loop="standard")
-        self.assertNotIn("permissionDecision", self.guard())
+        self.set_knobs(docs="off")
+        self.assertIsNone(self.guard())
 
     # Every finding goes to the slip log, hard when it denies and soft when it warns.
     def test_findings_go_to_the_slip_log(self):
-        self.set_knobs(docs="on", loop="standard")
+        self.stage("CHANGELOG.md", "# Changelog\n")
+        self.git("commit", "-q", "-m", "Add changelog")
         self.stage("parser.py", "x = 1\n")
         self.stage(".env", "TOKEN=1\n")
 
@@ -516,6 +569,16 @@ class CommitGuard(unittest.TestCase):
 
     def test_folder_outside_a_repo_passes(self):
         self.assertIsNone(self.guard(cwd=self.data))
+
+
+class RunByName(unittest.TestCase):
+    # CI runs the folder, but a single test also gets run by its dotted name from the repo root.
+    def test_test_that_uses_the_commit_cycle_runs_by_its_dotted_name(self):
+        name = "tests.test_commit_guard.CommitGuard.test_docs_record_of_the_commit_cycle_clears_the_docs_check"
+        result = subprocess.run([sys.executable, "-m", "unittest", name], cwd=ROOT, capture_output=True,
+                                encoding="utf-8")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

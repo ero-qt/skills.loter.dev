@@ -75,7 +75,7 @@
     },
     {
       "name": "work-ethic",
-      "description": "Keeps the knobs of the 4 skills, like the loop level and the terse level, and says which skill covers what and what to reload after a compaction.",
+      "description": "Keeps the knobs of the 4 skills, like the docs step and the terse level, and lists which skill covers what and what to reload after a compaction.",
       "source": "./",
       "strict": false,
       "license": "0BSD",

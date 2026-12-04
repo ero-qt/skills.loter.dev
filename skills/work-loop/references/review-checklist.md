@@ -1,19 +1,19 @@
 # Review checklist
 
-The reviewer works through every item against the full diff and returns a verdict line plus a table of severity, location, finding and the input that shows it. Each item is a defect class an external review has caught before. Every finding that offers a smaller way gives 2 numbers: the lines in the diff and the lines the other way takes.
+The reviewer works through every item against the full diff and returns a verdict line plus a table of severity, location, finding and the input that shows it. Each item is a defect class an external review has caught before. Every finding that offers a smaller way comes with 2 numbers: the lines in the diff and the lines the other way takes.
 
 ## Claims
 
 - Every claim in the PR body, every doc sentence and every test name has a test that reaches it end to end through the public entry point and fails when the claim is false. A test that builds by hand the object the entry point would have produced proves nothing about the entry point.
 - Every done criterion of the issue has a test.
-- A lookup answers only inside what was measured. Floor or nearest rules that extrapolate past the last sample, or drop part of the key, are findings unless the design says so on purpose.
+- A lookup answers only inside what was measured. Floor or nearest rules that extrapolate past the last sample, or drop part of the key, are findings unless the design wants them on purpose.
 - Docs examples match the real checked-in files byte for byte in structure.
 
 ## Correctness
 
 - Bugs in the diff, each with a reproducing input.
 - Untested edges: empty, None or null, zero, negative, huge, unicode, off-by-one boundaries, and combinations picked to corrupt state.
-- Every table or buffer a walk touches is bounded, not only the last one: entry size at least the struct size, `offset + size * count` checked and inside its container.
+- Every table or buffer the code reads in a loop is bounded, each of them and not only the final table: entry size at least the struct size, `offset + size * count` checked and inside its container.
 - Every fixed buffer for variable-length input either has its cap in the public doc with a test on both sides or the cap goes.
 - Completeness checks validate by role, never by count.
 - Errors separate "could not start" from "failed" and never point at a file that may not exist yet.
@@ -56,4 +56,4 @@ The reviewer works through every item against the full diff and returns a verdic
 ## Prose
 
 - Tells in comments, doc comments, test names, commit subjects and the PR draft, per repo-writing and code-comments. Run `python <skills>/repo-writing/scripts/prose_check.py` on the drafts and `--staged` on the diff.
-- No trailer the `trailers` knob blocks, no AI mention, no chat context, no private prior art in anything that lands on the repo.
+- No trailer the `trailers` knob blocks, no AI mention, no chat context, no private prior art in anything that goes into the repo.

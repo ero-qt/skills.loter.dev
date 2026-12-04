@@ -1,6 +1,6 @@
 # Slice plan
 
-A slice plan comes before the first commit of a large change. At `loop strict` a medium change gets one too. Show it to the user and wait for `Go?`. At `autonomy: auto`, write `gate: auto` in the ledger instead. Keep the plan in a file when the work runs long or the user is away, in the place where the user keeps plans, and write its path in the `slice` record. When there isn't a place yet, ask in the read-back. Don't put it under `.git`, because Claude Code asks before it writes a file there and the question stops a run while the user is away.
+A slice plan comes before the first commit of an L change. It is the PR plan of SKILL.md in the form below. Show it to the user and wait for `Go?`. At `autonomy: auto`, write `gate: auto` in the ledger instead. Keep the plan in a file when the work runs long or the user is away, in the place where the user keeps plans, and write its path in the `slice` record. When there isn't a place yet, ask in the read-back. Don't put it under `.git`, because Claude Code asks before it writes a file there and the question stops a run while the user is away.
 
 ## Form
 
@@ -41,5 +41,6 @@ Resume: read this file, then `git log -15`, and go on at the first open item.
 - Every commit gets its size and its first failing test. A commit without a test it can fail is a refactor or docs commit, so say which.
 - Put every commit that builds a part before the commit that first uses it. Don't plan a type with no user in the same branch.
 - For a new repo, suggest a readme, a changelog, an agents file, a license and CI once, as the first commit.
-- Tick a commit when it's made and add its hash. Add a log line for anything deleted, so the user can get it back.
+- When the repo doesn't have a test setup, the first commit adds one in the language's standard form (`unittest` or `pytest` for Python, `cargo test` for Rust) and CI to run it.
+- Tick a commit when it's made and add its hash. After a fold, update the hashes. Add a log line for anything deleted, so the user can get it back.
 - A design fork at `autonomy: auto` goes under open decisions and work goes on with the commits that don't depend on it.

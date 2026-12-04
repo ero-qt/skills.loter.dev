@@ -24,8 +24,6 @@ PHRASES = [
     ("terse lite", "terse", "lite"),
     ("normal replies", "terse", "off"),
     ("stop terse", "terse", "off"),
-    ("loop strict", "loop", "strict"),
-    ("loop light", "loop", "light"),
     ("auto on", "autonomy", "auto"),
     ("docs off", "docs", "off"),
     ("issues after-code", "issues", "after-code"),
@@ -34,9 +32,8 @@ PHRASES = [
     ("worktrees parallel", "worktrees", "parallel"),
     ("cleanup auto", "cleanup", "auto"),
     ("trailers off", "trailers", "off"),
-    ("review-model opus low", "review-model", "opus low"),
-    ("plan-model haiku", "plan-model", "haiku"),
-    ("impl-model sonnet high", "impl-model", "sonnet high"),
+    ("review-model big-model low", "review-model", "big-model low"),
+    ("work-model mid-model high", "work-model", "mid-model high"),
 ]
 
 
@@ -99,7 +96,7 @@ class Knobs(KnobsCase):
         self.assertEqual(self.prompt_output, "")
 
     def test_prompt_with_a_knob_phrase_prints_the_knob_line(self):
-        self.assertEqual(self.prompt("loop strict\nthen add the parser"), "knobs: terse full, loop strict, gated")
+        self.assertEqual(self.prompt("docs on\nthen add the parser"), "knobs: terse full, gated, docs on")
         self.assertLess(len(self.prompt_output), 150)
 
     def test_each_phrase_sets_its_value(self):
@@ -109,22 +106,41 @@ class Knobs(KnobsCase):
                 self.assertIn(f'"{knob}": "{value}"', self.show("--json", "--session", "one"))
 
     def test_phrase_on_its_own_line_of_a_longer_prompt_counts(self):
-        self.prompt("loop strict\nthen add the parser")
+        self.prompt("docs on\nthen add the parser")
 
-        self.assertIn("loop strict", self.show())
+        self.assertIn("docs on", self.show())
 
     # Only the terse phrases count inside a sentence. "the docs on the site" mustn't turn the docs knob on.
     def test_knob_phrase_inside_a_sentence_changes_nothing(self):
-        self.prompt("update the docs on the site and keep the loop strict for now")
+        self.prompt("update the docs on the site and keep the issues never mentioned")
 
-        self.assertEqual(self.show(), "knobs: terse full, loop standard, gated")
+        self.assertEqual(self.show(), "knobs: terse full, gated")
 
     # A model knob takes any model name, so only the hyphenated knob name counts.
     def test_model_knob_without_the_hyphen_changes_nothing(self):
-        for text in ("Review model code", "plan model changes", "Plan model migration."):
+        for text in ("Review model code", "work model changes", "Work model migration."):
             with self.subTest(text=text):
                 self.prompt(text)
-                self.assertEqual(self.show(), "knobs: terse full, loop standard, gated")
+                self.assertEqual(self.show(), "knobs: terse full, gated")
+
+    # Sizes replaced the loop levels. The old phrase is plain text.
+    def test_loop_phrase_changes_nothing(self):
+        self.prompt("loop strict")
+
+        self.assertEqual(self.prompt_output, "")
+        self.assertEqual(self.show(), "knobs: terse full, gated")
+        self.assertFalse(os.path.exists(self.repo_file()))
+
+    # A file saved before the change still has the old knobs. They drop out instead of breaking the knob line.
+    def test_removed_knobs_in_a_file_are_ignored(self):
+        self.write_json(self.repo_file(), {"loop": "strict", "plan-model": "big-model", "impl-model": "mid-model",
+                                           "docs": "on"})
+
+        self.assertEqual(self.show(), "knobs: terse full, gated, docs on")
+        knobs = json.loads(self.show("--json"))
+        for name in ("loop", "plan-model", "impl-model"):
+            with self.subTest(knob=name):
+                self.assertNotIn(name, knobs)
 
     def test_terse_phrase_inside_a_sentence_counts(self):
         self.prompt("terse ultra from now on please")
@@ -132,22 +148,22 @@ class Knobs(KnobsCase):
         self.assertIn("terse ultra", self.show())
 
     def test_repo_knobs_go_to_the_repo_file_and_terse_to_the_user_file(self):
-        self.prompt("loop strict")
+        self.prompt("docs on")
         self.prompt("terse ultra")
 
-        self.assertEqual(self.read_json(self.repo_file()), {"loop": "strict"})
+        self.assertEqual(self.read_json(self.repo_file()), {"docs": "on"})
         self.assertEqual(self.read_json(self.user_file()), {"terse": "ultra"})
 
     def test_repo_file_wins_over_user_file(self):
-        self.write_json(self.user_file(), {"loop": "light", "docs": "off"})
-        self.write_json(self.repo_file(), {"loop": "strict"})
+        self.write_json(self.user_file(), {"issues": "after-code", "docs": "off"})
+        self.write_json(self.repo_file(), {"issues": "never"})
 
-        self.assertEqual(self.show(), "knobs: terse full, loop strict, gated, docs off")
+        self.assertEqual(self.show(), "knobs: terse full, gated, docs off, issues never")
 
     def test_outside_a_repo_the_user_file_gets_the_knob(self):
-        self.prompt("loop strict", cwd=self.outside)
+        self.prompt("docs on", cwd=self.outside)
 
-        self.assertEqual(self.read_json(self.user_file()), {"loop": "strict"})
+        self.assertEqual(self.read_json(self.user_file()), {"docs": "on"})
 
     # Autonomy lasts for 1 session and never goes in a knobs file.
     def test_auto_on_lasts_for_its_session_only(self):
@@ -177,11 +193,59 @@ class Knobs(KnobsCase):
 
         self.assertIn("gated", self.prompt("auto off\nI'm back."))
 
+    # Auto mode covers 1 stretch of work in 1 repo. Work in another repo starts gated.
+    def test_auto_ends_in_another_repo(self):
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other, True)
+        subprocess.run(["git", "init", "-q"], cwd=other, env=self.env, check=True)
+        self.prompt("auto on")
+
+        self.assertIn("gated", self.show("--session", "one", cwd=other))
+        self.assertIn("auto", self.show("--session", "one"))
+
+    # The hook only gets its own folder. A folder outside any repo, like the parent of the checkout, belongs to no
+    # repo, so it never ends auto on either side.
+    def test_auto_stays_in_a_folder_outside_any_repo(self):
+        self.prompt("auto on")
+
+        self.assertIn("auto", self.show("--session", "one", cwd=self.outside))
+        self.prompt("fix the build", cwd=self.outside)
+        self.assertEqual(self.prompt_output, "")
+        self.assertIn("auto", self.show("--session", "one"))
+
+    def test_auto_said_outside_any_repo_stays_in_a_repo(self):
+        self.prompt("auto on", cwd=self.outside)
+
+        self.assertIn("auto", self.show("--session", "one"))
+
+    # A worktree belongs to the repo of its main checkout. The stretch goes on there.
+    def test_auto_stays_in_a_worktree_of_the_same_repo(self):
+        git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "Start"], cwd=self.repo, env=self.env, check=True)
+        worktree = os.path.join(tempfile.mkdtemp(), "side")
+        self.addCleanup(shutil.rmtree, os.path.dirname(worktree), True)
+        subprocess.run(git + ["worktree", "add", "-q", worktree], cwd=self.repo, env=self.env, check=True)
+        self.prompt("auto on")
+
+        self.assertIn("auto", self.show("--session", "one", cwd=worktree))
+
+    # The first prompt in the other repo prints that auto ended, once.
+    def test_prompt_in_another_repo_prints_the_knob_line(self):
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other, True)
+        subprocess.run(["git", "init", "-q"], cwd=other, env=self.env, check=True)
+        self.prompt("auto on")
+
+        self.assertEqual(self.prompt("fix the build", cwd=other), "auto ended: another repo\nknobs: terse full, gated")
+        self.prompt("fix the build", cwd=other)
+        self.assertEqual(self.prompt_output, "")
+        self.assertIn("gated", self.show("--session", "one"))
+
     def test_set_writes_the_repo_file(self):
-        result = self.run_script("set", "loop", "strict")
+        result = self.run_script("set", "issues", "never")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.read_json(self.repo_file()), {"loop": "strict"})
+        self.assertEqual(self.read_json(self.repo_file()), {"issues": "never"})
 
     def test_set_with_user_flag_writes_the_user_file(self):
         self.run_script("set", "docs", "on", "--user")
@@ -190,12 +254,20 @@ class Knobs(KnobsCase):
         self.assertFalse(os.path.exists(self.repo_file()))
 
     def test_set_takes_a_model_and_an_effort(self):
-        self.run_script("set", "review-model", "opus", "low")
+        self.run_script("set", "review-model", "big-model", "low")
 
-        self.assertEqual(self.read_json(self.repo_file()), {"review-model": "opus low"})
+        self.assertEqual(self.read_json(self.repo_file()), {"review-model": "big-model low"})
+
+    def test_work_model_takes_a_model_and_an_effort(self):
+        result = self.run_script("set", "work-model", "mid-model", "high")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read_json(self.repo_file()), {"work-model": "mid-model high"})
+        self.assertIn("work-model mid-model high", self.show())
 
     def test_set_refuses_an_unknown_knob_or_value(self):
-        for args in (["colour", "blue"], ["loop", "fast"], ["review-model"]):
+        for args in (["colour", "blue"], ["docs", "fast"], ["loop", "strict"], ["review-model"],
+                     ["work-model", "mid-model", "fast"]):
             with self.subTest(args=args):
                 result = self.run_script("set", *args)
                 self.assertEqual(result.returncode, 1)
@@ -220,7 +292,7 @@ class Knobs(KnobsCase):
         with open(self.repo_file(), "w", encoding="utf-8") as file:
             file.write("{not json")
 
-        self.assertEqual(self.show(), "knobs: terse full, loop standard, gated")
+        self.assertEqual(self.show(), "knobs: terse full, gated")
         result = self.run_script("prompt", stdin="not json")
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -272,7 +344,7 @@ class TerseReminder(KnobsCase):
 
         self.assertIn("TERSE ULTRA", text)
         self.assertIn("`path:l:c`", text)
-        self.assertIn("knobs: terse ultra, loop standard, gated", text)
+        self.assertIn("knobs: terse ultra, gated", text)
         self.assertNotIn("reload", text)
 
     # The reminder stands alone in the context, so it can't point at rules "below" that aren't there.
@@ -287,7 +359,7 @@ class TerseReminder(KnobsCase):
     def test_session_start_with_terse_off_only_gives_the_knobs(self):
         self.prompt("normal replies")
 
-        self.assertEqual(self.session(), "knobs: terse off, loop standard, gated")
+        self.assertEqual(self.session(), "knobs: terse off, gated")
 
     # After a compaction the skills come back in order, then the house brief and the last ledger record.
     def test_compaction_names_the_reload_order_house_brief_and_last_record(self):

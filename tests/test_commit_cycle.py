@@ -17,17 +17,16 @@ NODE = shutil.which("node") or "node"
 
 ARGS = {
     "subject": "Add a parser for config files",
-    "size": "large",
-    "loop": "standard",
+    "size": "L",
+    "docs": "repo",
     "spec": "The tool reads a config file and prints the merged settings.",
     "houseBrief": "/repo/.git/work-loop/house.md",
     "briefs": "/skills/work-loop/references/stage-briefs.md",
     "ci": ["python3 -m unittest", "ruff check ."],
     "base": "main",
     "models": {
-        "plan": {"model": "plan-model", "effort": "low"},
-        "review": {"model": "review-model", "effort": "low"},
-        "impl": {"model": "impl-model"},
+        "review": {"model": "review-model"},
+        "work": {"model": "work-model"},
     },
 }
 
@@ -36,6 +35,7 @@ PLAN = {
     "publicShape": "parse(text) -> dict",
     "tests": [{"name": "test_empty_file", "pins": "an empty file gives no settings"}],
     "risks": [],
+    "docs": ["CHANGELOG.md"],
     "research": [{"source": "https://docs.python.org/3/library/tomllib.html", "date": "2026-11-16",
                   "finding": "tomllib parses TOML, 0 lines by hand"}],
 }
@@ -58,10 +58,11 @@ REPLIES = {
         {"severity": "bug", "location": "config.py:4", "finding": "crashes on a BOM", "trigger": "\\ufeffa=1"}]},
     "review:design": {"verdict": "clean", "findings": [
         {"severity": "nit", "location": "config.py:1", "finding": "import order", "trigger": "line 1"}]},
+    "review:tests": {"verdict": "clean", "findings": []},
     "review:prose": {"verdict": "1 prose", "findings": [
         {"severity": "prose", "location": "config.py:2", "finding": "comment says 'knows'", "trigger": "line 2"}]},
     "fix": {"fixed": [{"finding": "crashes on a BOM", "change": "strip the BOM"}],
-            "skipped": [{"finding": "comment says 'knows'", "why": "the line is a quote"}], "green": True},
+            "rebutted": [{"finding": "comment says 'knows'", "why": "the line is a quote"}], "green": True},
 }
 
 
@@ -85,6 +86,10 @@ def proof(output, stage):
     return next(record["proof"] for record in output["result"]["records"] if record["stage"] == stage)
 
 
+def skips(output):
+    return [record["proof"] for record in output["result"]["records"] if record["stage"] == "skip"]
+
+
 def call(output, label):
     return next(item for item in output["calls"] if item["label"] == label)
 
@@ -97,67 +102,102 @@ def replies_with(**changes):
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
 class Stages(unittest.TestCase):
-    # A large commit runs every agent stage, with 3 review lenses at the same time and a fix round for the findings.
-    def test_large_runs_every_agent_stage_in_order(self):
+    # An L commit runs every agent stage: docs before the review, 4 review lenses at the same time, a fix round for
+    # the findings, then the polish.
+    def test_L_runs_every_stage_in_order(self):
         output = run()
 
         self.assertIsNone(output["error"])
         self.assertEqual(output["result"]["status"], "done")
-        self.assertEqual(labels(output), ["plan", "red", "implement", "adversarial", "simplify", "style", "docs",
-                                          "review:correctness", "review:design", "review:prose", "fix"])
-        self.assertEqual(stages(output), ["plan", "red", "green", "adv", "simplify", "style", "docs", "review", "fix"])
+        self.assertEqual(labels(output), ["plan", "red", "implement", "adversarial", "docs", "review:correctness",
+                                          "review:design", "review:tests", "review:prose", "fix", "simplify", "style"])
+        self.assertEqual(stages(output), ["plan", "red", "green", "adv", "docs", "review", "fix", "simplify", "style"])
 
-    def test_trivial_runs_implement_style_and_docs(self):
-        output = run(size="trivial")
+    # M has no polish, but its docs come before the review too.
+    def test_M_runs_plan_build_attack_docs_1_review_and_fix(self):
+        output = run(size="M")
 
-        self.assertEqual(labels(output), ["implement", "style", "docs"])
-        self.assertIn("tools only", call(output, "style")["prompt"])
+        self.assertEqual(output["result"]["status"], "done")
+        self.assertEqual(labels(output), ["plan", "red", "implement", "adversarial", "docs", "review:all", "fix"])
 
-    def test_small_at_standard_skips_simplify_and_review(self):
-        self.assertEqual(labels(run(size="small")), ["red", "implement", "style", "docs"])
+    def test_polish_runs_after_fix(self):
+        order = labels(run())
 
-    def test_small_at_strict_adds_simplify_and_1_review(self):
-        self.assertEqual(labels(run(size="small", loop="strict")),
-                         ["red", "implement", "simplify", "style", "docs", "review:all", "fix"])
+        self.assertLess(order.index("fix"), order.index("simplify"))
+        self.assertLess(order.index("simplify"), order.index("style"))
 
-    # A medium commit gets its plan from the driver, so no plan agent runs.
-    def test_medium_at_standard_has_no_plan_agent_and_no_adversarial(self):
-        self.assertEqual(labels(run(size="medium", plan="driver plan")),
-                         ["red", "implement", "simplify", "style", "docs", "review:all", "fix"])
-
-    def test_medium_gives_the_driver_plan_to_the_stages(self):
-        self.assertIn("driver plan", call(run(size="medium", plan="driver plan"), "red")["prompt"])
-
-    def test_medium_without_the_driver_plan_stops_before_any_agent(self):
-        output = run(size="medium")
-
-        self.assertEqual(output["result"]["status"], "stopped")
-        self.assertIn("plan", output["result"]["reason"])
-        self.assertEqual(output["calls"], [])
-
-    # Light runs the small column for a medium commit and that column doesn't have a plan.
-    def test_medium_at_light_runs_without_a_plan(self):
-        self.assertEqual(run(size="medium", loop="light")["result"]["status"], "done")
-
-    def test_medium_at_strict_adds_adversarial(self):
-        self.assertEqual(labels(run(size="medium", loop="strict", plan="driver plan")),
-                         ["red", "implement", "adversarial", "simplify", "style", "docs", "review:all", "fix"])
-
-    def test_light_runs_the_small_column_for_a_large_commit(self):
-        self.assertEqual(labels(run(loop="light")), ["red", "implement", "style", "docs"])
-
-    def test_light_runs_the_trivial_column_for_a_small_commit(self):
-        self.assertEqual(labels(run(size="small", loop="light")), ["implement", "style", "docs"])
-
-    def test_no_fix_round_without_findings_above_nit(self):
+    def test_polish_runs_without_findings(self):
         replies = replies_with(**{
             "review:correctness": {"verdict": "clean", "findings": []},
             "review:prose": {"verdict": "clean", "findings": []},
         })
-        output = run(replies=replies)
 
-        self.assertNotIn("fix", labels(output))
-        self.assertEqual(proof(output, "fix"), "none, 0 findings above nit")
+        self.assertEqual(labels(run(replies=replies))[-2:], ["simplify", "style"])
+
+    # S and trivial commits go by hand, so the script stops before it starts an agent.
+    def test_S_and_trivial_stop_before_any_agent(self):
+        for size in ("S", "trivial"):
+            with self.subTest(size=size):
+                output = run(size=size)
+                self.assertEqual(output["result"]["status"], "stopped")
+                self.assertIn("by hand", output["result"]["reason"])
+                self.assertEqual(output["calls"], [])
+
+    # A stage with nothing to do starts no agent and only gets a skip record with the reason.
+    def test_fix_is_skipped_without_findings_above_nit(self):
+        replies = replies_with(**{
+            "review:correctness": {"verdict": "clean", "findings": []},
+            "review:prose": {"verdict": "clean", "findings": []},
+            "review:all": {"verdict": "clean", "findings": [
+                {"severity": "nit", "location": "config.py:1", "finding": "import order", "trigger": "line 1"}]},
+        })
+        for size in ("M", "L"):
+            with self.subTest(size=size):
+                output = run(size=size, replies=replies)
+                self.assertNotIn("fix", labels(output))
+                self.assertNotIn("fix", stages(output))
+                self.assertEqual(skips(output), ["fix: no findings"])
+
+    def test_docs_is_skipped_at_docs_repo_when_the_plan_lists_no_doc(self):
+        replies = replies_with(plan=dict(PLAN, docs=[]))
+        for size in ("M", "L"):
+            with self.subTest(size=size):
+                output = run(size=size, replies=replies)
+                self.assertNotIn("docs", labels(output))
+                self.assertNotIn("docs", stages(output))
+                self.assertEqual(skips(output), ["docs: no doc affected"])
+
+    # The plan comes before any code, so at docs on the docs agent always runs and may return a reason for no change.
+    def test_docs_on_runs_the_docs_agent_even_when_the_plan_lists_no_doc(self):
+        output = run(docs="on", replies=replies_with(plan=dict(PLAN, docs=[])))
+
+        self.assertIn("docs", labels(output))
+        self.assertEqual(skips(output), [])
+
+    def test_docs_off_skips_the_docs_stage(self):
+        for size in ("M", "L"):
+            with self.subTest(size=size):
+                output = run(size=size, docs="off")
+                self.assertNotIn("docs", labels(output))
+                self.assertEqual(skips(output), ["docs: docs off"])
+
+    def test_unknown_docs_value_stops_before_any_agent(self):
+        output = run(docs="always")
+
+        self.assertEqual(output["result"]["status"], "stopped")
+        self.assertIn("always", output["result"]["reason"])
+        self.assertEqual(output["calls"], [])
+
+    def test_plan_lists_the_docs_the_change_affects(self):
+        schema = call(run(), "plan")["schema"]
+
+        self.assertIn("docs", schema["required"])
+
+    # The driver shows the nits in the gate, where the user decides on them.
+    def test_nits_come_back_for_the_gate(self):
+        output = run()
+
+        self.assertEqual([nit["finding"] for nit in output["result"]["nits"]], ["import order"])
 
     # The fix agent gets the findings it has to judge and not the nits.
     def test_fix_gets_the_findings_above_nit(self):
@@ -183,7 +223,7 @@ class Records(unittest.TestCase):
         self.assertEqual(proof(output, "style"), "format 0, lint 0, brief 12/12, sibling 1 files")
         self.assertEqual(proof(output, "docs"), "CHANGELOG.md +1, README.md none: internal")
         self.assertEqual(proof(output, "review"), "3 findings, 2 above nit")
-        self.assertEqual(proof(output, "fix"), "1 fixed, 1 skipped")
+        self.assertEqual(proof(output, "fix"), "1 fixed, 1 rebutted")
 
     def test_simplify_without_cuts_records_what_it_checked(self):
         replies = replies_with(simplify={"cuts": [], "checked": "helpers and options", "green": True})
@@ -229,16 +269,16 @@ class Stops(unittest.TestCase):
         self.assertNotIn("adversarial", labels(output))
 
     def test_fix_that_isnt_green_stops(self):
-        replies = replies_with(fix={"fixed": [], "skipped": [], "green": False})
+        replies = replies_with(fix={"fixed": [], "rebutted": [], "green": False})
         output = run(replies=replies)
 
         self.assertEqual(output["result"]["status"], "stopped")
         self.assertEqual(output["result"]["stage"], "fix")
 
-    # Every finding above nit comes back as fixed or skipped, so none of them gets lost.
+    # Every finding above nit comes back as fixed or rebutted, so none of them gets lost or put off.
     def test_fix_that_leaves_out_a_finding_stops(self):
         replies = replies_with(fix={"fixed": [{"finding": "crashes on a BOM", "change": "strip the BOM"}],
-                                    "skipped": [], "green": True})
+                                    "rebutted": [], "green": True})
         output = run(replies=replies)
 
         self.assertEqual(output["result"]["stage"], "fix")
@@ -251,36 +291,40 @@ class Stops(unittest.TestCase):
         self.assertEqual(output["result"]["stage"], "simplify")
         self.assertNotIn("style", labels(output))
 
+    def test_attack_that_isnt_green_stops_before_the_review(self):
+        replies = replies_with(adversarial={"testsAdded": 2, "bugsFixed": [], "green": False})
+        output = run(replies=replies)
+
+        self.assertEqual(output["result"]["stage"], "adversarial")
+        self.assertNotIn("review:correctness", labels(output))
+
     def test_review_lens_that_doesnt_return_stops_before_fix(self):
         output = run(replies=replies_with(**{"review:design": None}))
 
         self.assertEqual(output["result"]["stage"], "review")
         self.assertNotIn("fix", labels(output))
 
-    # Review agents always get their model by name, so a missing review model stops before any agent starts.
+    # Plan and review agents always get their model by name, so a missing review model stops before any agent starts.
     def test_missing_review_model_stops_before_any_agent(self):
-        output = run(models={"impl": {"model": "impl-model"}})
+        for size in ("M", "L"):
+            with self.subTest(size=size):
+                output = run(size=size, models={"work": {"model": "work-model"}})
+                self.assertEqual(output["result"]["status"], "stopped")
+                self.assertIn("review model", output["result"]["reason"])
+                self.assertEqual(output["calls"], [])
 
-        self.assertEqual(output["result"]["status"], "stopped")
-        self.assertIn("review model", output["result"]["reason"])
-        self.assertEqual(output["calls"], [])
-
-    def test_missing_review_model_is_fine_without_a_review(self):
-        output = run(size="small", models={})
+    # Without a work model the work stages run on the session's model.
+    def test_missing_work_model_runs_the_work_on_the_session_model(self):
+        output = run(models={"review": {"model": "review-model"}})
 
         self.assertEqual(output["result"]["status"], "done")
+        self.assertNotIn("model", call(output, "implement"))
 
     def test_unknown_size_stops_before_any_agent(self):
         output = run(size="huge")
 
         self.assertEqual(output["result"]["status"], "stopped")
         self.assertIn("huge", output["result"]["reason"])
-        self.assertEqual(output["calls"], [])
-
-    def test_unknown_loop_level_stops_before_any_agent(self):
-        output = run(loop="max")
-
-        self.assertIn("max", output["result"]["reason"])
         self.assertEqual(output["calls"], [])
 
     def test_missing_ci_commands_stop_before_any_agent(self):
@@ -292,16 +336,34 @@ class Stops(unittest.TestCase):
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
 class Agents(unittest.TestCase):
-    def test_each_agent_gets_its_model_by_name(self):
+    def test_plan_and_review_run_on_the_review_model_at_low_effort(self):
         output = run()
 
-        self.assertEqual(call(output, "plan")["model"], "plan-model")
-        self.assertEqual(call(output, "plan")["effort"], "low")
-        for label in ["review:correctness", "review:design", "review:prose"]:
-            self.assertEqual(call(output, label)["model"], "review-model")
-        for label in ["red", "implement", "adversarial", "simplify", "style", "docs", "fix"]:
-            self.assertEqual(call(output, label)["model"], "impl-model")
-            self.assertNotIn("effort", call(output, label))
+        for label in ["plan", "review:correctness", "review:design", "review:tests", "review:prose"]:
+            with self.subTest(label=label):
+                self.assertEqual(call(output, label)["model"], "review-model")
+                self.assertEqual(call(output, label)["effort"], "low")
+
+    def test_work_stages_run_on_the_work_model(self):
+        output = run()
+
+        for label in ["red", "implement", "adversarial", "docs", "fix", "simplify", "style"]:
+            with self.subTest(label=label):
+                self.assertEqual(call(output, label)["model"], "work-model")
+                self.assertNotIn("effort", call(output, label))
+
+    def test_effort_given_by_the_driver_wins(self):
+        output = run(models={"review": {"model": "review-model", "effort": "high"},
+                             "work": {"model": "work-model", "effort": "medium"}})
+
+        self.assertEqual(call(output, "plan")["effort"], "high")
+        self.assertEqual(call(output, "implement")["effort"], "medium")
+
+    def test_fix_returns_rebutted_not_skipped(self):
+        schema = call(run(), "fix")["schema"]
+
+        self.assertIn("rebutted", schema["required"])
+        self.assertNotIn("skipped", schema["properties"])
 
     def test_each_stage_runs_as_its_plugin_agent(self):
         for item in run()["calls"]:
@@ -313,7 +375,7 @@ class Agents(unittest.TestCase):
         for item in run()["calls"]:
             with self.subTest(label=item["label"]):
                 for text in [ARGS["subject"], ARGS["spec"], ARGS["houseBrief"], ARGS["briefs"], "ruff check .",
-                             "large", "standard", "main"]:
+                             "size L", "main"]:
                     self.assertIn(text, item["prompt"])
 
     # The runtime checks each reply against its schema, so a schema that goes away lets a broken reply through.
@@ -344,8 +406,9 @@ class Agents(unittest.TestCase):
     def test_review_lenses_name_their_lens(self):
         output = run()
 
-        for lens in ["correctness", "design", "prose"]:
+        for lens in ["correctness", "design", "tests", "prose"]:
             self.assertIn(f"Lens: {lens}", call(output, f"review:{lens}")["prompt"])
+        self.assertIn("Lens: all", call(run(size="M"), "review:all")["prompt"])
 
     def test_agents_run_in_their_phases(self):
         output = run()
@@ -353,6 +416,8 @@ class Agents(unittest.TestCase):
         self.assertEqual(output["phases"], [phase["title"] for phase in output["meta"]["phases"]])
         self.assertEqual(call(output, "plan")["phase"], "Plan")
         self.assertEqual(call(output, "review:design")["phase"], "Review")
+        self.assertEqual(call(output, "adversarial")["phase"], "Attack")
+        self.assertEqual(call(output, "style")["phase"], "Polish")
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")

@@ -3,8 +3,8 @@
 // - the message has a trailer that the trailers knob blocks,
 // - the prose check finds a hard rule broken in the staged lines or the message,
 // - a staged path is one that must never be staged,
-// - at loop strict, source changed without a doc change and the ledger doesn't have a reason for that.
-// Below strict the docs finding only warns Claude. Prose findings in staged text that the ledger keeps also warn.
+// - at docs on, source changed without a doc change and the ledger doesn't have a reason for that.
+// At docs repo the docs finding only warns Claude. Prose findings in staged text that the ledger keeps also warn.
 // Every finding goes to slips.jsonl in the plugin data folder.
 // A clean commit gets no output and goes through the normal permission prompt.
 
@@ -370,7 +370,8 @@ function proseCheck(dir, args, where) {
         .map((line) => (where ? line.replace(/^<text>/, where) : line));
 }
 
-// True when the ledger has a record like `docs: none: <reason>` for the commit in progress.
+// True when the ledger has a record like `docs: none: <reason>` for the commit in progress. A skipped stage has a
+// record like `skip: docs: <reason>`, which counts only below docs on.
 function hasLedgerReason(dir, stage, label) {
     const proof = new RegExp(`^${label}:\\s*\\S`);
     return currentRecords(dir).some((record) => record.stage === stage && proof.test(record.proof));
@@ -439,10 +440,11 @@ function check(event) {
     const source = staged.filter((name) => !DOC.test(name) && !CHANGELOG.test(path.posix.basename(name))
         && !TEST.test(name) && !CI.test(name) && !NO_DOCS.test(name));
     const docStaged = staged.some((name) => DOC.test(name) || CHANGELOG.test(path.posix.basename(name)));
-    if (source.length && !docStaged && docsOn(knobs, dir) && !hasLedgerReason(dir, 'docs', 'none')) {
+    const skipped = knobs.docs !== 'on' && hasLedgerReason(dir, 'skip', 'docs');
+    if (source.length && !docStaged && docsOn(knobs, dir) && !hasLedgerReason(dir, 'docs', 'none') && !skipped) {
         const detail = 'source changed and no doc is staged. Stage the changelog, readme or agents file change, '
             + `or record why none is needed: node "${LEDGER_SCRIPT}" add docs "none: <reason>"`;
-        findings.push({ rule: 'docs', kind: knobs.loop === 'strict' ? 'hard' : 'soft', detail });
+        findings.push({ rule: 'docs', kind: knobs.docs === 'on' ? 'hard' : 'soft', detail });
     }
 
     return findings;

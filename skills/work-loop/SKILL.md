@@ -1,72 +1,75 @@
 ---
 name: work-loop
-description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: live state check (fetch, open PRs and issues from everyone, CI), read-back, issue, plan, test-first commits presented and approved one at a time, end-to-end check, read-only review, PR, report. Also covers git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments and terse-replies."
+description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, test-first commits presented and approved one at a time with the stages their size picks, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments and terse-replies."
 ---
 
 # Work loop
 
 One change, one fixed path, a gate before every artifact. The size of each commit decides which steps it needs. Don't drop a step because the task looks small, the session is long or a compaction happened.
 
-Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder that holds these skills, one level above the base directory shown when a skill loads. Run Python scripts with `python3` (`python` on Windows).
+Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder with these skills, one level above the base directory shown when a skill loads. Run Python scripts with `python3` (`python` on Windows).
 
 Once loaded, the loop stays on for the rest of the session. After a compaction or a resume, reread this file and any handoff or state notes before the next action. Every reply during loop work shows the current step by its heading and the progress inside it (`step: commit loop, commit 2/4`).
 
-Sidebars, quick questions and exploration stay flexible. The loop applies once work will end in a commit, an issue, a PR or a comment.
+Sidebars and quick questions stay flexible. The loop applies once work will end in a commit, an issue, a PR or a comment.
 
 ## Gates
 
-- The gate words are `Go?`, `Approve?` and `Review?`. Whatever the word gates (the read-back, the plan, the full draft, the commit) sits in chat above it, verbatim, never described.
-- Ask a gate in plain chat as the last line of the turn, so the draft above it stays visible.
+- The gate words are `Go?` and `Approve?`. Whatever the word gates (the read-back, the plan, the full draft, the commit) sits in chat above it, verbatim, never described.
+- Ask a gate in plain chat as the last line of the turn, below the draft.
 - Use the question tool for real choices (an approach, a name, a blocker), with each option self-contained and the recommended one first. Put the reasons in the option descriptions, because text above the question can be hidden.
-- Only an explicit approve or a clear yes opens a gate. It covers only the one item just shown. "ok", "ya", "sure", "in" count as yes when they answer the gate. An acknowledgment ("ah i missed it"), frustration ("do whatever", "fine, whatever"), or approval of the work is not approval of the text. When the user clearly approves mid-thread ("i'm clearly approving this commit right now"), take it.
+- Only an explicit approve or a clear yes opens a gate. It covers only the one item just shown. "ok", "ya", "sure", "in" count as yes when they answer the gate. An acknowledgment ("ah i missed it"), frustration ("do whatever", "fine, whatever"), or approval of the work is not approval of the text. A clear approval mid-thread counts.
 - A correction to a draft opens its gate again. Show the new draft and ask again.
 - Never open, post, edit, commit or push before its gate returns. Never call anything committed, opened or posted before it is. If something went out early, fix it at once and say so.
 - When the user posts in their own name, hand them the text and stop. Never post for them unless told.
-- At `autonomy: auto`, commit once your own checks pass and start the review agents the size calls for, without asking. Pushes, PRs, comments, tags and deletes outside the repo still need their gate unless the user okayed them up front. A design fork waits in the plan file while independent work goes on. [references/stages.md](references/stages.md) has the rules for a stretch on auto.
+- At `autonomy: auto`, commit once your own checks pass and start the review agents the size calls for, without asking. Pushes, PRs, comments, tags and deletes outside the repo still need their gate unless the user okayed them up front. Auto mode ends when another repo, a branch you didn't create for this work or a new task starts: say `auto ended` in 1 line and gate again. [references/stages.md](references/stages.md) has the rules for a stretch on auto.
 
-## Size and loop level
+## Size and path
 
-In the read-back, give the size of the change and the loop level in 1 line with the reason, like `size: trivial (rename, the compiler proves it), loop: standard`. A plan of several commits gives each commit its own size. Pick the first size that fits:
+In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: by hand, test first, 1 read-only review on <model>.` In a plan of several commits, each commit has its own size. Pick the first size that fits:
 
-| Size | Rule | Examples |
+| Size | Rule | Path |
 |---|---|---|
-| trivial | No logic changes. The compiler, formatter or tests prove it. | rename, version bump, sort, format, generated file |
-| small | 1 behavior, no new public name, about 50 changed lines or fewer | fix with 1 test, message wording, doc fix |
-| medium | A new type that isn't public, several behaviors or a change to the public surface | new option, refactor across files |
-| large | New feature, new public type, new dependency, new tool or more than about 300 lines | a slice of a feature |
+| trivial | No logic changes. The compiler, formatter or tests prove it: rename, version bump, typo, tiny mechanical diff. | By hand. No review agent, no workflow. |
+| S | 1 behavior, no new public name, about 50 changed lines or fewer | By hand: test first, then 1 read-only review and a fix round |
+| M | Several behaviors, a new type that isn't public or a change to the public surface | Commit cycle: plan, test first, attack tests, 1 review, fix |
+| L | New feature, new public type, new dependency, new tool or more than about 300 lines | Full commit cycle: plan in depth, test first, attack tests, docs, 4 reviewers, fix, simplify, house style |
 
-The `loop` knob adds or drops stages. [references/stages.md](references/stages.md) lists the stages of each size at each level, what each one does and the proof it writes to the ledger. [references/strict.md](references/strict.md) has who runs each stage and how to resume. Change the size or the level only when the user says so.
+Put the models in the path line. Plan and review run on the strongest model the session offers, at low effort, and the work on a cheaper strong model. The `review-model` and `work-model` knobs override. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) who runs them.
 
 ## Knobs
 
-The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loop/knobs.json`, like `{"loop": "strict", "issues": "never"}`. Read it in the state check. Write a knob there unless the work-ethic hook did.
+The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loop/knobs.json`, like `{"docs": "on", "issues": "never"}`. Read it in the state check. Write a knob there unless the work-ethic hook did.
 
 | Knob | Values | Default | What it changes |
 |---|---|---|---|
-| `loop` | `light`, `standard`, `strict` | `standard` | The stages each size runs |
 | `autonomy` | `gated`, `auto` | `gated` | `auto` skips the commit gate. Only the user's words turn it on for 1 stretch of work. It never goes in the file. |
-| `docs` | `repo`, `on`, `off` | `repo` | The docs step. `repo` follows the repo's rules and files and suggests docs once for a new repo. `on` wants a doc change with every source change. `off` skips the step. |
+| `docs` | `repo`, `on`, `off` | `repo` | The docs step. `repo` follows the repo's rules and files and suggests docs once for a new repo. `on` wants a doc change with every source change and the commit guard stops a commit without one. `off` skips the step. |
 | `issues` | `house`, `after-code`, `never` | `house` | The issue step |
 | `narrate` | `silent`, `milestones` | `silent` | `milestones` adds a 1-line note at each step for a user who can't watch the session |
-| `review-model`, `plan-model`, `impl-model` | a model and an effort | the session model | The model of each kind of agent, always passed by name |
-| `worktrees` | `off`, `parallel` | `off` | `parallel` puts independent work in its own worktree while a long run goes on |
+| `review-model` | a model and an effort | the strongest model, low effort | Plan and review agents, always read-only |
+| `work-model` | a model and an effort | the cheaper strong model | Implement, fix and the other stages |
+| `worktrees` | `off`, `parallel` | `off` | Independent work while a commit cycle runs goes in another worktree. `off` asks once per repo, `parallel` doesn't ask. |
 | `cleanup` | `ask`, `auto` | `ask` | Whether you ask before you delete a merged branch, locally and on the fork |
-| `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines |
+| `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines. Set it when the house brief bans them. |
 
 ## The order
 
 ```text
-state check -> read-back with size and level -> Go? -> research -> (issue draft -> Approve?)+ -> create issue
-  -> branch -> prior art -> plan -> Go?
-  -> ( failing test -> code -> narrow tests, CI's format and lint -> end-to-end run
-       -> prose sweep -> stage by path -> present -> Approve? -> commit )+
-  -> review (read-only, no chat context) -> (findings -> commit loop)*
-  -> (PR draft -> Approve?)+ -> open PR -> report -> watch reviews and CI
+setup (once per repo) -> state check -> read-back: the next piece, its size and path -> Go?
+  -> research -> (issue draft -> Approve?)* -> branch -> PR plan: commits, each with its size -> Go?
+  -> ( stages of the size -> present -> Approve?, or commit on auto )+
+  -> branch review -> (fixups)* -> fold and reflow check -> (PR draft -> Approve?)+ -> push, open PR
+  -> watch reviews and CI -> after merge
 ```
 
 A trivial change goes from `Go?` straight to the branch and the commit loop. A rejected gate is a lap: rework, restage, present again. Nothing is committed, opened or posted between a rejection and the next approval.
 
-## 0. State check
+## 0. Setup
+
+Once per repo, before its first task: read its house style, the user's rules for it and the common practice of its language, and write the house brief of [references/cycle.md](references/cycle.md). When the repo has no knobs file, ask once in the read-back for docs, issues, trailers and cleanup, with the defaults first, and save every answer, defaults too.
+
+## 1. State check
 
 Run it at the start of every task and after every resume. Run it again right before presenting, committing or pushing. Read [scripts/state.sh](scripts/state.sh) and run it with a few words about the task:
 
@@ -74,7 +77,7 @@ Run it at the start of every task and after every resume. Run it again right bef
 bash <skills>/work-loop/scripts/state.sh "login timeout" "session cookie"
 ```
 
-It fetches and prints the branch, the tree, a missing upstream and how far the branch is behind its base. Then it lists open PRs and issues from everyone that match the words, the user's own PRs and the CI checks of the current branch's PR. Exit code 2 means `gh` is signed out or missing, 3 means the remote isn't on GitHub. Then:
+[references/stages.md](references/stages.md) has what it prints. Then:
 
 - Open every matching PR and issue that could overlap and read it. Someone else's open PR for the same bug blocks filing a new one.
 - For a PR the session already touched, check `gh pr view <N> --json state,reviews,commits,mergeable` before touching it again. It may be merged already or a maintainer may have pushed to it.
@@ -82,15 +85,15 @@ It fetches and prints the branch, the tree, a missing upstream and how far the b
 - Check the tree for edits you didn't make and for inline instruction comments the user left. Never revert, stash or rewrite a change of unknown origin.
 - When part of the check can't run (signed out, offline), put that blocker on the first line of the next reply with the fix, and finish the check before the plan. The read-back and read-only research can still go ahead while it is blocked.
 
-## 1. Read-back
+## 2. Read-back
 
-One line with the change as understood and the options in effect (the size line, branch name, issue or not, review or not). A quick look at the code to understand the request is fine first, but deeper research waits for `Go?`. When a request seems to go against a documented design, say so in the read-back. Open options (issue or not, branch base) go in the read-back as one line each with the default you'd pick, so the user's answer to `Go?` settles them. End on a bare `Go?`.
+Pick the next piece of work that stands alone as 1 PR. A few lines: the change as understood and the options in effect (the size and path line, branch name, issue or not). A quick look at the code to understand the request is fine first, but deeper research waits for `Go?`. When a request seems to go against a documented design, say so in the read-back. Open options (issue or not, branch base) go in the read-back as one line each with the default you'd pick, so the user's answer to `Go?` settles them. End on a bare `Go?`.
 
-## 2. Research
+## 3. Research
 
-Research feeds the drafts. Don't post it as a message. Read the code the change touches, its tests and the repo's house style. Verify every factual claim before you state it. [references/stages.md](references/stages.md) has the full list.
+Research feeds the drafts. Don't post it as a message. Verify every factual claim before you state it. Before you say something is impossible or not supported, check the installed skills and docs. [references/stages.md](references/stages.md) has the list of what to look for and where, from prior art to open PRs.
 
-## 3. Issue
+## 4. Issue
 
 Follow the `issues` knob. At `house`, skip this step on repos that don't use issues. Ask in the read-back when you can't tell (no history, issues unreadable). `after-code` files the issue once the code works, before the PR. `never` skips it.
 
@@ -98,36 +101,34 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 - Draft with repo-writing and show it the way repo-writing §12 shows every draft. `Approve?` On approve, `gh issue create --repo <owner/repo> --title "..." --body-file -` with the body on stdin, once. Keep the number.
 - Don't split work into many tiny issues. A small side fix rides along in a related PR without its own issue.
 
-## 4. Branch
+## 5. Branch
 
 - Name it like the repo's history. Without a precedent: `issue-<N>` for issue work, `issue-<N>/<part>` when the issue will have parts, `<kind>/<slug>` (`fix/`, `feat/`) for work without an issue. Never a PR number and never a number plus a slug.
 - Branch off the default branch. When the change builds on unmerged work, branch off that work and mark the PR as depending on it.
-- Work in the main checkout. Use a worktree only at `worktrees: parallel`.
-- On someone else's repo, work through the user's fork only: `origin` is the fork, `upstream` is fetch-only with its push URL set to `DISABLED` (`git remote set-url --push upstream DISABLED`). Open PRs with `gh pr create --repo <org>/<repo> --head <user>:<branch>`.
+- Work in the main checkout. Only independent work during a commit cycle goes in another worktree.
+- On someone else's repo, work through the user's fork only: `origin` is the fork, `upstream` is fetch-only with its push URL set to `DISABLED` (`git remote set-url --push upstream DISABLED`).
 
-## 5. Prior art and plan
+## 6. PR plan
 
-- Check prior art before planning: a sibling in the repo, the library's docs, the user's own earlier attempts and reference repos, one or two known implementations. When a recognized model exists, follow it instead of reinventing beside it. When the repo already has a precedent for this kind of change, follow it without asking the maintainers first.
 - Settle the public API shape before sketching an implementation.
-- Post the plan as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. `Go?`
-- When the repo doesn't have a test setup, the plan starts with a commit that adds one in the language's standard form (`unittest` or `pytest` for Python, `cargo test` for Rust) and CI to run it.
-- Build only what was asked and what the issue needs. Don't build ahead of the layer you're on. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name.
+- Post the plan of the PR as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. The size picks the stages of the commit. `Go?`
+- Build only what was asked and what the issue needs. Don't build ahead of the layer you're on. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name. Don't add a limit, guard or refusal the task doesn't strictly need without the user's yes.
 
-## 6. Commit loop
+## 7. Commit loop
 
-Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit, or a small one at `loop: light`, skips step 1. [references/stages.md](references/stages.md) lists the stages a size adds, like a review agent.
+Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit skips step 1. An S change gets its 1 review on the worked-out diff before the first commit gate. At M and L the commit cycle runs the stages of the size.
 
 1. Write one failing test, in its own tool call. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first. Run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails.
 2. Write the least code that passes it, in a separate tool call. The test and the code go into the same commit.
-3. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim, not a narrower variant. Fix every warning in touched files. [references/stages.md](references/stages.md) has the rules for running tests and builds.
-4. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). Passing tests and a hand-run equivalent are not enough. When a check needs an app or game running and it isn't, ask the user to start it right away.
-5. Unless `docs` is `off`, decide whether the change belongs in the changelog: anything a user of the project would notice does. A fix to something not released yet changes the existing `Unreleased` entry instead of adding one. Tests, CI and refactors get no entry. When the repo keeps one, add the entry in the same commit under `## [Unreleased]`, in the file's own form. [references/stages.md](references/stages.md) has the form for a repo without one.
+3. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim. Fix every warning in touched files. Write the whole output of each run to a file and read the failures there, never through `tail` or `head`. [references/stages.md](references/stages.md) has the other rules for runs.
+4. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). When a check needs an app or game running and it isn't, ask the user to start it right away.
+5. Unless `docs` is `off`, add a changelog entry in the same commit for anything a user of the project would notice. [references/stages.md](references/stages.md) has the rules.
 6. Sweep every new line of prose (comments, doc comments, test names, the commit subject) for tells: run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` after staging and fix what it flags.
 7. Stage by explicit path. Run `git status --short` first and read it. Never `git add -A` or `git commit -a`. Every staged hunk must match the commit subject. An untracked file never rides along in an unrelated commit.
 8. Present in this shape and end the turn. The gate fits in 12 lines, with all checks on 1 line and the subject right above `Approve?`. Add up to 3 points the user has to decide. Leave it staged for the user's editor.
 
 ````text
-**<what the commit does, one line>** (<size>, <loop level>)
+**<what the commit does, one line>** (<size>)
 [file.rs](path/file.rs), [other.rs](path/other.rs): <what changed>
 Checks: `<test command>` <last line>, end to end <what it showed>, prose 0 hard, changelog <added or why none>
 - <a point that needs a decision>
@@ -140,47 +141,44 @@ Approve? Next: <what comes after> (<n+1>/<m>).
 
 Fixups and scope:
 
-- Amend a wording fix into the commit that introduced the line (check with `git blame`). Present the fixup before committing it. Behavior changes and refactors get their own commits. Never restructure inside a fixup.
-- Split a function that grew past a screen in its own refactor commit before adding to it.
+- Before the PR is open, a fix to a commit of this branch is a fixup of that commit, never a "fix" commit on top. Once the PR is open, fixes go on top unless the user says otherwise. [references/reflow.md](references/reflow.md) has the steps.
 - Keep the diff to what the issue needs. Small related side fixes ride along. Anything bigger becomes an issue draft at the end, unfiled.
 - When the user corrects something, apply the correction to every occurrence in the repo and in the session's open PRs, not just the spot shown.
 
-## 7. Review
+## 8. Branch review
 
-Run it before every PR, also at `autonomy: auto`. Skip it only when the user tells you to or when the branch has only trivial commits.
+Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it only when the user tells you to, when the branch has only trivial commits or when every commit had its review and nothing changed after it.
 
-- Run the reviewer on `review-model`. Say in chat which model and effort it runs at, then `Review?`, except at `autonomy: auto`.
 - The reviewer is one read-only agent with no chat context. Give it the issue text, the full diff against the base, the test command and any slice plan. Tell it not to edit anything or start long processes. Have it work through [references/review-checklist.md](references/review-checklist.md) and return a verdict line and a table of severity, location, finding and the input that shows it.
-- Judge every finding on its merits. Rebut a wrong but plausible one instead of appeasing it. Real findings go back through the commit loop, test first.
+- Judge every finding on its merits. Fix every real finding, test first, and rebut a wrong finding with the reason. A finding becomes a follow-up only when the user says so. Show the nits in the gate and fix them only when the user says so.
 - When a reviewer flags one site, rerun that criterion over the whole function and diff.
+- A review without a prose reviewer (S, M and the branch review) also runs `prose_check.py --staged` and the commit subject through `--text`. Each hard finding is a finding.
+- Before the PR gate, fold the fixups and propose a reflow when commits only repair earlier ones or their order is hard to follow. Never open the `rebase -i` editor.
 
-## 8. Pull request
+## 9. Pull request
 
 - Draft with repo-writing and show it the way repo-writing §12 shows every draft: label line, title in inline code, body in a 4-backtick fence. `Approve?`
-- On approve, run it once: `gh pr create --repo <owner/repo> --head <user>:<branch> --base <base> --title "..." --body-file -` with the body on stdin. A stacked PR gets `--base` set to the branch it depends on.
-- At `trailers: off`, `git log --format=%B <base>..HEAD | grep -ci co-authored-by` must print `0` before a push.
+- On approve, push the branch, then run it once, not as a draft unless the repo's own PRs start as drafts: `gh pr create --repo <owner/repo> --head <user>:<branch> --base <base> --title "..." --body-file -` with the body on stdin. A stacked PR gets `--base` set to the branch it depends on.
 - Report: the PR link and what it does, a table of the commits, the state, then `Next: say done when merged.`
 
-## 9. After
+## 10. After
 
 - Watch reviews and CI. After a changes-requested review, check for new commits or a merge before and during the fix. Report fast.
 - Before any force-push, `git fetch` and read the remote branch. Keep commits a maintainer pushed and push with `--force-with-lease`.
-- Rebase only the PR the user points at, and only when it conflicts.
-- Re-requesting a review through the API often fails on repos the user doesn't own. Give the PR link and the click: Reviewers, the ↻ button next to the reviewer's name.
-- After a merge: fetch, rebase dependent branches, delete the merged branch locally and on the fork (ask first at `cleanup: ask`), then present what's next.
+- After a merge: fetch, fast-forward the default branch, rebase dependent branches, delete the merged branch and its backup ref locally and on the fork (ask first at `cleanup: ask`), then present what's next.
 - Finish the current issue completely before starting the next one.
-- For a release, follow [references/stages.md](references/stages.md).
+- [references/stages.md](references/stages.md) has the rules for rebases, re-requested reviews and releases.
 
 ## Permissions and safety
 
 - Ask before any download or install and state the file, the source and the size. First check that a command can't install silently (`rustup toolchain list`, `cargo --offline`, `npm` without `-g`, no global installs ever). Check free disk space before anything large.
 - Never push unless told. Never push the default branch. Push only to the remote the user set up.
 - Deleting anything (files, branches, releases, assets) needs the user's OK, except a merged branch at `cleanup: auto`. Never revert, check out, stash or overwrite a change you didn't make. Restore by exact path, never by directory.
-- Treat the uncommitted changes you made as yours. Never call your own work the user's ("your change", "your pin").
+- Treat the uncommitted changes you made as yours. Never call your own work the user's.
 - Edit with the Edit tool. Preserve each file's encoding, BOM and line endings. After any scripted edit, check for NUL bytes and changed line endings.
-- Before a multi-agent fan-out, state the agent count and model in one line and get a yes. Keep it small (9 or fewer). Run agents that build or test one at a time with capped parallelism. Read-only agents may run together but must not start processes.
+- Before a multi-agent fan-out, state the agent count and model in one line and get a yes. Keep the agents running at once to 9 or fewer. Run agents that build or test one at a time with capped parallelism. Read-only agents may run together but must not start processes.
 - Signed commits: run a normal `git commit` and wait for the user to enter the passphrase. Never kill it early and never fall back to unsigned.
-- Never wrap up or hedge because of context or session length. The user manages that.
+- Never wrap up or hedge because of context or session length.
 
 ## Corrections
 
