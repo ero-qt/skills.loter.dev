@@ -80,9 +80,10 @@ CASES = {
     ),
     "Tells.ThingSpeaks": (
         ["The server refuses the upload.", "The manifest claims 3 entries.", "Refuses the upload when it's too big.",
-         "The docs claim it works on Mac.", "Servers refuse the upload."],
+         "The docs claim it works on Mac.", "Servers refuse the upload.", "The log claims that the job passed."],
         ["The upload fails with a 413 status.", "The manifest lists 3 entries.", "Pick the tone to use.",
-         "The worker claims a job from the queue.", "GitHub claims the token is invalid."],
+         "The worker claims a job from the queue.", "GitHub claims the token is invalid.", "The name is the claim.",
+         "Each claim in the list needs a source.", "I checked their claims against the log."],
     ),
     "Tells.Walk": (
         ["It walks the dependency tree.", "A walk over the entries finds the key."],

@@ -5,7 +5,7 @@ description: "Use when the user changes or asks about a knob (the loop level, au
 
 # Work ethic
 
-This skill ties together repo-writing, code-comments, terse-replies and work-loop. Its plugin runs the hooks of terse-replies and work-loop, keeps the knobs and counts how often a rule gets broken.
+This skill ties together repo-writing, code-comments, terse-replies and work-loop and has the work rules that apply to every task. Its plugin runs the hooks of terse-replies and work-loop, keeps the knobs and counts how often a rule gets broken.
 
 Paths like `<skills>/work-loop/...` start at the folder above this skill's base directory.
 
@@ -17,8 +17,22 @@ Paths like `<skills>/work-loop/...` start at the folder above this skill's base 
 | Commits, PRs, issues, review replies, readmes, changelogs, error messages and UI text | repo-writing |
 | Code, names, comments, log lines, tests | code-comments |
 | The order of a repo task, its gates and its commits | work-loop |
+| Rules for every task, like asking before adding a limit | work-ethic |
 
 Most tasks need more than 1. A commit follows work-loop for the steps, code-comments for the code and repo-writing for the subject. The reply that shows it follows terse-replies.
+
+## Work rules
+
+Each rule here is a default. The user's word overrides it.
+
+- Don't add a restriction, limit or refusal that the task doesn't strictly need. Each one needs the user's yes first.
+- Fix every real finding before the PR. A review finding in this change only becomes a follow-up when the user asks for one.
+- Before you change behavior that exists elsewhere, read that prior art first. It can be an older version, a reference implementation or a sibling project.
+- Before you answer that something is impossible or not supported, check the installed skills and docs.
+- A package, a platform API or an existing tool beats hand-written code. Search the package registry before you wrap a CLI or write a parser.
+- When you port code, don't copy it. Read every file of the source first and map what depends on what. Then propose the design. A hack doesn't stay just because the source had it. When dropping it changes behavior, ask first.
+- Rebuild outdated build output in full. Don't patch it.
+- Do mechanical changes like renames, version bumps and tiny diffs by hand, without a review agent or a workflow. Say which path you took.
 
 ## After a compaction
 

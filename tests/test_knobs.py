@@ -275,6 +275,15 @@ class TerseReminder(KnobsCase):
         self.assertIn("knobs: terse ultra, loop standard, gated", text)
         self.assertNotIn("reload", text)
 
+    # The reminder stands alone in the context, so it can't point at rules "below" that aren't there.
+    def test_session_start_names_the_level_in_effect_without_pointing_at_the_skill(self):
+        for level in ("lite", "full", "ultra"):
+            with self.subTest(level=level):
+                self.prompt(f"terse {level}")
+                text = self.session()
+                self.assertIn(f"TERSE {level.upper()} ", text)
+                self.assertNotIn("below", text)
+
     def test_session_start_with_terse_off_only_gives_the_knobs(self):
         self.prompt("normal replies")
 
