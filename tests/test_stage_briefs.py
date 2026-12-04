@@ -43,11 +43,20 @@ def section(text, heading):
 
 # Returns the stages of each size and the review lenses of each size from the workflow script.
 def workflow_sizes():
+    return workflow_stages()[0], workflow_stages()[2]
+
+
+# Returns the stages of each size at scope commit, at scope pr and the review lenses of each size. PR_STAGES puts
+# plan in front of the stages of the sizes it lists.
+def workflow_stages():
     script = read(WORKFLOW)
     stages = dict(re.findall(r"^  (\w): \[([^\]]*)\]", script.split("const STAGES = {", 1)[1].split("\n}", 1)[0], re.M))
     lenses = dict(re.findall(r"(\w): \[([^\]]*)\]", script.split("const LENSES = {", 1)[1].split("}", 1)[0]))
     names = lambda items: re.findall(r"'(\w+)'", items)
-    return {size: names(items) for size, items in stages.items()}, {size: names(items) for size, items in lenses.items()}
+    commit = {size: names(items) for size, items in stages.items()}
+    planned = re.findall(r"(\w): \['plan', \.\.\.STAGES\.\1\]", script.split("const PR_STAGES = ", 1)[1].split("\n", 1)[0])
+    pr = {size: ["plan"] + listed if size in planned else listed for size, listed in commit.items()}
+    return commit, pr, {size: names(items) for size, items in lenses.items()}
 
 
 def closing_chain(briefs):
@@ -265,18 +274,21 @@ class Sync(unittest.TestCase):
     # The size columns of the stage table and the workflow are 2 sources of truth for the agent stages of each size.
     # Trivial work runs no stage of the workflow. Its 1 opus agent does the work of Build.
     def test_stage_table_matches_the_workflow(self):
-        stages, lenses = workflow_sizes()
+        stages, pr_stages, lenses = workflow_stages()
         rows = [line.split("|")[1:-1] for line in section(read(os.path.join(REFERENCES, "stages.md")), "Stages per size").splitlines()
                 if line.startswith("| ") and not line.startswith("| Stage")]
         header = ["trivial work", "S", "M", "L"]
         for column, size in enumerate(header, 1):
             agent_rows = [(STAGES[re.sub(r" \(.*\)$", "", row[0].strip())], row[column].strip()) for row in rows
                           if STAGES[re.sub(r" \(.*\)$", "", row[0].strip())] and row[column].strip()]
+            at_pr = [stage for stage, cell in agent_rows if "scope `pr`" in cell]
+            agent_rows = [(stage, cell) for stage, cell in agent_rows if "scope `pr`" not in cell]
             with self.subTest(size=size):
                 if size == "trivial work":
                     self.assertEqual(agent_rows, [("build", "opus agent")])
                     continue
                 self.assertEqual([stage for stage, _ in agent_rows], stages[size])
+                self.assertEqual(at_pr + stages[size], pr_stages[size])
                 review = dict(agent_rows)["review"]
                 self.assertTrue(review.startswith(f"{len(lenses[size])} agent"), review)
 
@@ -293,6 +305,13 @@ class Sync(unittest.TestCase):
                     self.assertRegex(item, r"^(Plan|Plan in depth|Build|Harden|Review \(\d reviewers?\)|Fix)$")
                 self.assertEqual([item.split()[0].lower() for item in items], stages[size])
                 self.assertIn(f"Review ({len(lenses[size])} reviewer", listed)
+        _, pr_stages, _ = workflow_stages()
+        planned_at_pr = [size for size in stages if pr_stages[size][0] == "plan" and stages[size][0] != "plan"]
+        sentences = re.split(r"(?<=\.) ", section(skill, "Size and path").split("\n\n", 3)[-1])
+        for size in planned_at_pr:
+            with self.subTest(pr=size):
+                self.assertTrue([sentence for sentence in sentences if "scope `pr`" in sentence and "Plan" in sentence
+                                 and re.search(rf"\b{size}\b", sentence)], sentences)
 
 
 class Arguments(unittest.TestCase):

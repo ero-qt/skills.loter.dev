@@ -31,12 +31,12 @@ A size is a level of the `commit-cycle` workflow and nothing else: it means 1 ru
 | Size | Rule | Stages |
 |---|---|---|
 | S | 1 behavior, no new public name, about 50 changed lines or fewer | Build, Review (1 reviewer), Fix |
-| M | Several behaviors, a new type that isn't public or a change to the public surface | Plan, Build, Harden, Review (1 reviewer), Fix |
+| M | Several behaviors, a new type that isn't public or a change to the public surface | Build, Harden, Review (1 reviewer), Fix |
 | L | New feature, new public type, new dependency, new tool or more than about 300 lines | Plan in depth, Build, Harden, Review (4 reviewers), Fix |
 
 Trivial work is a change without logic that the compiler, formatter or tests prove: a rename, a version bump, a typo. 1 opus subagent does it with the [cycle.md](references/cycle.md#trivial-work) prompt, never you, without a size, a workflow or a review agent. Its line is `Path: opus agent (<reason>).`
 
-Plan and Review run on the strongest model the session offers, at low effort, and the other stages on a cheaper strong model. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) how a run goes and what agent prompts need.
+At scope `pr` M starts with Plan. Plan and Review run on the strongest model the session offers, at low effort, and the other stages on a cheaper strong model. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) how a run goes and what agent prompts need.
 
 ## Knobs
 
@@ -65,7 +65,7 @@ setup (once per repo) -> state check -> read-back: the next piece, its size and 
   -> watch reviews and CI -> after merge
 ```
 
-Trivial work goes from `Go?` straight to the branch and the commit loop. A rejected gate is a lap: rework, restage, present again. Nothing is committed, opened or posted between a rejection and the next approval.
+Trivial work goes from `Go?` straight to the branch and the commit loop. A rejected gate is a lap: rework, restage, present again.
 
 ## 0. Setup
 

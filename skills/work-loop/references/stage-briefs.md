@@ -7,7 +7,7 @@
 Inputs from driver:
 
 - Commit subject and size, S, M or L.
-- Spec: task in user's words, or path of issue or plan it comes from. In S run, spec takes place of plan.
+- Spec: task in user's words, or path of issue or plan it comes from. Run without Plan (S, M at scope `commit`): spec = plan: entry of PR plan.
 - Path of house brief. Read first, follow every line.
 - Commit plan, once plan stage or driver has one.
 - CI commands word for word, diff base.

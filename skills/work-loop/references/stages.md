@@ -14,7 +14,7 @@ node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_fi
 |---|---|---|---|---|
 | Slice plan (once per branch) | | | | yes |
 | State check | yes | yes | yes | yes |
-| Plan and research | | | agent | agent, in depth |
+| Plan and research | | | agent at scope `pr` | agent, in depth |
 | Build | opus agent | agent, also the docs | agent | agent |
 | Harden | | | attack, style, docs | attack, simplify, style, docs |
 | Review | | 1 agent | 1 agent | 4 agents |

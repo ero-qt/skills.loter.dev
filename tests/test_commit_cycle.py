@@ -132,12 +132,43 @@ class Stages(unittest.TestCase):
                                           "review:design", "review:tests", "review:prose", "fix"])
         self.assertEqual(stages(output), ["plan", "build", "harden", "docs", "review", "fix"])
 
-    def test_M_runs_plan_build_harden_1_review_and_fix(self):
+    # At scope commit the main session's PR plan has the entry of an M commit, so M runs no Plan agent.
+    def test_M_runs_build_harden_1_review_and_fix(self):
         output = run(size="M")
 
         self.assertEqual(output["result"]["status"], "done")
-        self.assertEqual(labels(output), ["plan", "build", "harden:attack", "harden:polish", "review:all", "fix"])
-        self.assertEqual(stages(output), ["plan", "build", "harden", "docs", "review", "fix"])
+        self.assertEqual(labels(output), ["build", "harden:attack", "harden:polish", "review:all", "fix"])
+        self.assertEqual(stages(output), ["build", "harden", "docs", "review", "fix"])
+
+    def test_M_build_gets_the_spec_and_no_plan(self):
+        output = run(size="M")
+
+        self.assertNotIn("Plan:", call(output, "build")["prompt"])
+        self.assertIn(ARGS["spec"], call(output, "build")["prompt"])
+        self.assertNotIn("Angles from the plan", call(output, "harden:attack")["prompt"])
+
+    # A run of scope pr has 1 spec for the whole series, so M keeps Plan there to plan each commit.
+    def test_M_at_scope_pr_keeps_the_plan(self):
+        series = [dict(SERIES[1]), dict(SERIES[1], subject="Print the merged settings")]
+        plan = dict(PLAN, commits=[dict(commit, files=[], tests=[]) for commit in series])
+
+        self.assertEqual(labels(run_pr(series=series, replies=pr_replies(plan=plan)))[0], "plan")
+
+    # Plan is a stage of M at scope pr, so the driver can drop it there like any stage of the size.
+    def test_M_at_scope_pr_can_drop_the_plan(self):
+        series = [dict(SERIES[1]), dict(SERIES[1], subject="Print the merged settings")]
+        output = run_pr(series=series, skip={"plan": "the issue has the plan"})
+
+        self.assertEqual(output["result"]["status"], "done")
+        self.assertEqual(labels(output)[:2], ["build:1", "build:2"])
+        self.assertIn("plan: the issue has the plan", skips(output))
+
+    def test_skip_of_plan_at_M_stops(self):
+        output = run(size="M", skip={"plan": "the issue has the plan"})
+
+        self.assertEqual(output["result"]["stage"], "start")
+        self.assertIn("plan", output["result"]["reason"])
+        self.assertEqual(output["calls"], [])
 
     # The reviewers read what Harden changed, so nothing that changes the code runs after the fix round.
     def test_harden_runs_before_the_review_and_nothing_runs_after_fix(self):
@@ -162,7 +193,7 @@ class Stages(unittest.TestCase):
     def test_harden_prompts_list_the_passes_of_the_size(self):
         for size in ("M", "L"):
             with self.subTest(size=size):
-                self.assertIn("Passes: attack\n", call(run(size=size), "harden:attack")["prompt"])
+                self.assertRegex(call(run(size=size), "harden:attack")["prompt"], r"\n\nPasses: attack(\n|$)")
         self.assertIn("Passes: simplify, style, docs\n", call(run(), "harden:polish")["prompt"])
         self.assertIn("Passes: style, docs\n", call(run(size="M"), "harden:polish")["prompt"])
         self.assertIn("Passes: simplify, style\n", call(run(docs="off", replies=polished(docs=[])), "harden:polish")["prompt"])
@@ -249,9 +280,9 @@ class Stages(unittest.TestCase):
         self.assertEqual(skips(output), ["review: the user asked", "fix: no review"])
 
     def test_dropped_harden_and_plan_start_no_agent(self):
-        output = run(size="M", skip={"plan": "the issue has the plan", "harden": "the user asked"})
+        output = run(size="L", skip={"plan": "the issue has the plan", "harden": "the user asked"})
 
-        self.assertEqual(labels(output), ["build", "review:all", "fix"])
+        self.assertEqual(labels(output), ["build", "review:correctness", "review:design", "review:tests", "review:prose", "fix"])
         self.assertEqual(skips(output), ["plan: the issue has the plan", "harden: the user asked"])
         self.assertIn("no Harden stage", call(output, "build")["prompt"])
 
@@ -687,11 +718,18 @@ class Stops(unittest.TestCase):
 
     # Plan runs on the review model too, so dropping only the review still needs it.
     def test_dropped_review_still_needs_the_review_model_for_the_plan(self):
-        output = run(size="M", skip={"review": "the user asked"}, models={"work": {"model": "work-model"}})
+        output = run(size="L", skip={"review": "the user asked"}, models={"work": {"model": "work-model"}})
 
         self.assertEqual(output["result"]["stage"], "start")
         self.assertIn("review model", output["result"]["reason"])
         self.assertEqual(output["calls"], [])
+
+    # M plans only at scope pr, so an M commit without its review needs no review model.
+    def test_M_without_review_needs_no_review_model(self):
+        output = run(size="M", skip={"review": "the user asked"}, models={"work": {"model": "work-model"}})
+
+        self.assertEqual(output["result"]["status"], "done")
+        self.assertEqual(labels(output), ["build", "harden:attack", "harden:polish"])
 
     # Without a work model the work stages run on the session's model.
     def test_missing_work_model_runs_the_work_on_the_session_model(self):

@@ -23,9 +23,12 @@ export const meta = {
 // The agent stages of each size in order, as in the table of references/stages.md.
 const STAGES = {
   S: ['build', 'review', 'fix'],
-  M: ['plan', 'build', 'harden', 'review', 'fix'],
+  M: ['build', 'harden', 'review', 'fix'],
   L: ['plan', 'build', 'harden', 'review', 'fix'],
 }
+// At scope commit an M commit builds from its entry of the PR plan, which the driver passes as the spec. A run of
+// scope pr has 1 spec for the whole series, so M keeps Plan there to plan the files and tests of each commit.
+const PR_STAGES = { ...STAGES, M: ['plan', ...STAGES.M] }
 // From small to large, so a run of scope pr takes the stages of its largest commit.
 const SIZES = ['S', 'M', 'L']
 const LENSES = { S: ['all'], M: ['all'], L: ['correctness', 'design', 'tests', 'prose'] }
@@ -120,7 +123,7 @@ function record(stage, proof) {
 }
 
 function runs(stage) {
-  return STAGES[size].includes(stage) && !Object.hasOwn(skip, stage)
+  return stages.includes(stage) && !Object.hasOwn(skip, stage)
 }
 
 // A stage dropped by choice starts no agent and gets a `skip` record with the reason the driver passed.
@@ -216,10 +219,11 @@ const size = scope === 'pr' ? SIZES[Math.max(...series.map((commit) => SIZES.ind
 if (!Object.hasOwn(STAGES, size)) {
   return stop('start', `size ${size} doesn't run the commit cycle. Only S, M and L do, trivial work has no size and no run`)
 }
+const stages = (scope === 'pr' ? PR_STAGES : STAGES)[size]
 if (Object.hasOwn(skip, 'build')) {
   return stop('start', "build can't be dropped, because nothing would be left to review")
 }
-const outside = Object.keys(skip).filter((stage) => !STAGES[size].includes(stage))
+const outside = Object.keys(skip).filter((stage) => !stages.includes(stage))
 if (outside.length) {
   return stop('start', `skip names ${outside.join(', ')}, which size ${size} doesn't run`)
 }
