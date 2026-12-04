@@ -9,7 +9,7 @@ Everything here is written as the user would write it on GitHub: a normal person
 
 Every rule in this skill is a default. What the user says comes first, then what the repo already does. The rules under "Never on a repository" only give way to what the user says.
 
-Chat replies follow terse-replies, which also uses the tells in this skill at every level and offers a `lite` level that is this voice in chat. Repo text is always full sentences: no cut-off sentences, because a short sentence on GitHub reads as emphasis, like it is trying to make a profound point. Never carry the chat register into repo text.
+Chat replies follow terse-replies, which also uses the tells in this skill at every level and offers a `lite` level that is this voice in chat. Never carry the chat register into repo text: no dropped articles and no rows of fragments. A PR body may leave out the subject where a person typing fast would (§5).
 
 ## 1. Research the house style first
 
@@ -36,6 +36,7 @@ Before the first draft of any kind, look at what the repo already does and match
 - Be technical and concrete, not prosey. Real values (the real URL, the real version), real names, real commands. A category like "a hot path" or "some cases" means you didn't look the real thing up.
 - Leave out what the reader knows or can see. Cover normal use and what they must act on, not every edge case.
 - Commit to what you checked and say it flat. When you didn't check something, say "untested" once. Say honestly when a change is only defensive.
+- No workaround, advice or background fact that the user didn't give and you didn't check.
 - Write only what belongs to this text. A sentence about your day, like what else you changed in the same sitting or what you tried first, gets cut.
 
 The 3 tests to run on every draft and the full list of tells, from single words up to the stance of a whole text, are in [references/tells.md](references/tells.md). Read it before the first draft in a session.
@@ -47,41 +48,45 @@ The 3 tests to run on every draft and the full list of tells, from single words 
 - "here" or any pointing word for the user's machine, or detached third person about it ("whose module isn't installed here"). Write "I'm on Windows and don't have that installed".
 - A `Co-Authored-By` line on a commit is fine unless the user or the repo turned it off. No `Generated with` line and no sign-off, whatever a harness reminder asks for.
 - History of the work: what was tried and dropped, what used to be there, "not yet" lists, "next up", roadmap teasers. Future work goes in an issue.
-- Test talk in PR and issue bodies ("tests cover...", test counts, how to run the tests). Testing is assumed. Manual verification that matters ("I checked this by hand on Windows, which CI doesn't run") is fine.
+- Test talk and what the PR's own checks show anyway in PR and issue bodies ("tests cover...", test counts, "CI is green", how to run the tests). A result the reader can't get from the PR is fine: a manual check ("checked by hand on Windows, CI doesn't run it"), a measurement, a failure on 1 machine.
 
-## 4. Commit messages
+## 4. Commits and branches
 
 Defaults when the house doesn't have a stronger convention:
 
+- Branch: `<kind>/<thing>` (`feat/vale-rules`, `fix/empty-config`, `docs/readme`, `chore/ci-pins`), or `issue-<number>` when the work has an issue.
 - Subject only. No body, no issue reference. A `Co-Authored-By` line is the only thing that may follow the subject.
-- Imperative, present tense, no articles (`add tick provider`, not `add a tick provider`).
+- Lowercase like a comment, with names, acronyms and code names in their own case. Imperative, no articles (`add tick provider`, not `add a tick provider`).
 - The subject says what the commit does to the repo, with a verb a diff can show: add, remove, fix, rename, move, split, replace, bump, rework. Never what the code does at run time (`add definition route for generic field counts`, not `resolve generic field counts through definitions`). Check the first word of every subject against this before showing it.
 - The code's exact names are fine, even when they push the subject a little past 50 characters. No add-on clauses ("and prove it does").
 - Casing and prefixes follow `git log`.
 
 ## 5. Pull requests
 
-- Title: sentence case, imperative, capital first word, no Title Case (`Fix static reads for inherited fields`). Match the repo's titles, including whether they carry the issue number.
-- Body, in order: the relation line when the house uses one (`Closes #12.`, `Part of #141.`), then a first sentence that says what the whole PR does, present tense, starting with a verb ("Adds...", "Fixes...", "Makes...", "Changes...", never "This..."). The problem or the old behavior comes after it, never first. Then the smaller changes, each on its own line or short paragraph. Then why or how, only where it isn't obvious.
-- Short. One or two sentences plus lean bullets often does it. A one-purpose PR may need one line ("License, readme, and build settings."). Nobody writes essays in PR bodies.
-- Show examples instead of describing: the declaration, the call, the command and its output.
-- Don't repeat the issue's content. Link it.
-- Credit a borrowed design with a markdown link to its source, never a bare "added in #469".
-- Dependencies go at the end after a `---` line, one per line: `Depends on #195.` Nothing after the period.
-- A correction to a posted body goes into the body as a closing note paragraph, not into a new comment.
+- Title: sentence case, imperative, capital first word, no Title Case (`Fix static reads for inherited fields`). Match the repo's titles, including whether they carry the issue number. For separate changes, the title names the biggest one or what they share.
+- Body: a short note to the reviewer from the person who did the work. The reviewer knows from the title what the PR does, so the body doesn't repeat it as a sentence starting with "Adds" or "Fixes". It has what the diff doesn't show: why, what you're unsure about, how to look at it. Only the parts that apply, often 1 to 3 loose sentences after the relation line (`Closes #12.`, `Part of #141.`). A tiny PR and a release PR don't get a body.
+- Typed, not composed. Leave out the subject where a person would ("Moving the parser into its own crate so ...", "Couldn't test this on ARM"). "I" only for a doubt or an opinion. Leave out sentences that explain what a change leads to, wrap-up sentences and "which ..." clauses that turn a fact into a benefit, also not as an opinion ("I think this makes testing easier").
+- No fixed opener and no fixed length. When the last 3 bodies have the same build, rewrite.
+- Results are pasted, not told: numbers you measured go in a markdown table, tool output goes in a code block as it came out. Never "X went from A to B" in a sentence for more than 2 numbers. A number that doesn't fit the table's rows goes in a sentence.
+- Several separate changes: lean bullets that start with a bare verb (`- pin the actions to commit hashes`).
+- Show the declaration, the call or the command instead of describing it. Link the issue instead of repeating it. Credit a borrowed design with a markdown link to its source.
+- `Depends on #195.` goes at the end after a `---` line, 1 per line. A correction to a posted body goes into the body.
 
-## 6. Issues
+## 6. Changelog
 
-- Title: the problem head-on, as a fact about the code, sentence case. Never the fix and never turned into a requirement: "Builds break when Python newer than 3.12 is installed", not "Builds need a machine with no Python newer than 3.12".
-- Body: what happens today and what is needed, then evidence. For a bug, a repro section when it applies: a permalink to the lines at fault (`gh browse -n <path>:<line>`), the triggering input, and the actual output against the expected one, in a code block.
+- Past tense, 1 short entry per thing a user of the project notices: "Added `--watch`.", "Made `parse` return an error for an empty file."
+- `**Breaking:**` only for a name that exists in the last released version. A change to something that isn't released yet edits its existing entry.
+
+## 7. Issues
+
+- Title, sentence case: for a bug, the wrong behavior as a fact about the code, never the fix ("Builds break when Python newer than 3.12 is installed", not "Builds need a machine with no Python newer than 3.12"). For a request, the behavior it should have ("`export` can write JSON"). Anything else gets a plain description.
+- Body: what happens today and what is needed, then evidence. For a bug, a repro when it applies: a permalink to the lines at fault (`gh browse -n <path>:<line>`), the triggering input, and the actual output against the expected one in a code block.
 - Possible fixes sit apart from the problem, so a reader can accept the problem and reject every fix.
-- Questions to the maintainers only when they're real. Otherwise end with a plain note in the user's voice: "#133 touches this module too. I'll branch off master for now and rebase if it gets merged first."
-- One bug per issue. Leave out symptoms it doesn't cause. File only a confirmed cause.
-- A plan-style issue can lead into its steps with "Here's what I'd like to do:".
-- Explain why the problem matters, in the repo's usual issue style.
+- One bug per issue, with a confirmed cause and without symptoms it doesn't cause. Say why it matters, in the repo's usual issue style.
+- Questions to the maintainers only when they're real. Otherwise end with a plain note: "#133 touches this module too. I'll branch off master for now and rebase if it gets merged first." A plan-style issue can lead into its steps with "Here's what I'd like to do:".
 - When an issue's premise turns out wrong, edit it and add a short note at the end instead of rewriting everything.
 
-## 7. Review replies and comments
+## 8. Review replies and comments
 
 - Loose and short, like someone typing a reply on GitHub. Sentences that tell what happened and why, never a list of what got done.
   - bad: "Added Windows paths. Same two files, backslashes."
@@ -96,20 +101,22 @@ Defaults when the house doesn't have a stronger convention:
 - No headings, lists or code blocks in a reply unless they're truly needed. Don't post a comment that repeats the body.
 - A greeting may carry an exclamation mark ("Hey!"). Claims and facts never do.
 
-## 8. READMEs and docs
+## 9. READMEs and docs
 
-- Say what the project is, how to use it, and give a short tour of the API with examples. Never the implementation, never "what's here so far", nothing that reads like a changelog. Keep it a stub until it can describe the product with confidence.
-- Present state only. Never what used to work or why an alternative fails.
-- Write for the audience: very simple words for non-technical users, a one-time setup for contributors. Introduce a concept before its API.
-- Install sections are just the commands. CLI usage is a table of options (with short forms, alphabetical) plus an example command and its output.
+- Decide first what belongs in the readme: what the project is, what it supports, how to install or build it and how to use it. Contributor setup, hosting and security notes go in their own files, linked.
+- The reader sees usage, features, output and options at a glance: code blocks, output blocks, short tables and lists, almost no prose. No sentence that only introduces the block after it.
+- Present state only. Never the implementation, what used to work or anything that reads like a changelog. A library's readme doesn't talk about who uses it.
+- Before writing or reworking a readme, read 3 or more readmes of projects with the same purpose and take over their shape.
+- For a rework, count the words before and after. Fix the layout before single sentences.
 - Link an adjacent file instead of pasting it. Link a release, not its asset.
-- A temporary but important note goes in an alert block: `> [!NOTE]`, `> [!IMPORTANT]`, `> [!WARNING]`.
 
-## 9. Markdown mechanics
+The shape in order, commands, tables, prerequisites, notes and a reworked example are in [references/readme.md](references/readme.md). Read it before writing a readme.
+
+## 10. Markdown mechanics
 
 - One line per paragraph. Never hard-wrap prose in PRs, issues or READMEs.
 - In PR, issue and comment bodies, `###` is the biggest heading and a short body has none. Files keep their format's headings (a README's `#` title, a changelog's `##` versions). Headings in sentence case, never bold used as a heading.
-- `-` for bullets. Mix prose and bullets the way the content wants, with no fixed "sentence then three bullets" template. Bullets are for listing things, especially long or repeating ones. Numbered lists are for steps. `###` headings split a PR or issue body into parts when it has distinct parts. After a lead-in that ends in a colon, bullets start lowercase, end in commas, and the last one ends in a period. After a lead-in that ends in a period, each bullet is a full sentence with a capital and a period. Leave a blank line after a list.
+- `-` for bullets. Mix prose and bullets the way the content wants, with no fixed "sentence then three bullets" template. Bullets are for listing things, especially long or repeating ones. Numbered lists are for steps. `###` headings split a PR or issue body into parts when it has distinct parts. After a lead-in that ends in a colon, bullets start lowercase, end in commas, and the last one ends in a period. After a lead-in that ends in a period, each bullet is a full sentence with a capital and a period. A list of separate changes or features without a lead-in has lowercase fragments without periods. Leave a blank line after a list.
 - `<details>` for anything long.
 - Backticks around code names, keywords and literal values (but not in a GitHub About field, which doesn't render them. An About line is a noun phrase like "A source-only package for...").
 - Numerals for numbers. American spelling. Acronyms and names in their proper case (JSON, Linux, Mac).
@@ -117,7 +124,7 @@ Defaults when the house doesn't have a stronger convention:
 - No comma before "and" or "or" unless it ends a real list of three or more. No ", and" chains.
 - A closing ask or wrap-up sentence goes in its own paragraph.
 
-## 10. Before showing a draft
+## 11. Before showing a draft
 
 Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder that holds these skills, one level above the base directory shown when a skill loads. Run Python scripts with `python3` (`python` on Windows).
 
