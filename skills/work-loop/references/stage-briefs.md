@@ -1,137 +1,147 @@
 # Stage briefs
 
-Each section is the brief of 1 stage agent. The `commit-cycle` workflow starts the plugin's `stage-<section>` agent for each stage, like `work-loop:stage-build`, and that agent reads its section here. The stage agents come with repo-writing and code-comments loaded.
+1 section = brief of 1 stage agent. `commit-cycle` workflow starts plugin's `stage-<section>` agent per stage, like `work-loop:stage-build`, and that agent reads its section here. Stage agents come with repo-writing and code-comments loaded.
 
 ## Every stage
 
-The driver passes every stage agent these inputs:
+Inputs from driver:
 
-- The commit subject and its size, S, M or L.
-- The spec: the task in the user's words or the path of the issue or plan it comes from. In an S run the spec takes the place of the plan.
-- The path of the house brief. Read it before anything else and follow every line of it.
-- The commit plan, once the plan stage or the driver has one.
-- The CI commands word for word and the base the diff starts from.
+- Commit subject and size, S, M or L.
+- Spec: task in user's words, or path of issue or plan it comes from. In S run, spec takes place of plan.
+- Path of house brief. Read first, follow every line.
+- Commit plan, once plan stage or driver has one.
+- CI commands word for word, diff base.
 
-Rules for every stage:
+Rules:
 
-- A change in behavior starts with its failing test (`<skills>/work-loop/SKILL.md` §7).
-- Don't push, tag or delete anything and don't touch a remote. Commit only in a run of scope `pr`, where your section tells you to.
-- At scope `pr` the diff is the whole branch, `<base>..HEAD`. Find the commit a repair belongs to with `git blame` on the changed lines and commit the repair with `git commit --fixup <sha>`. The rules are in [reflow.md](reflow.md).
-- Stage only by explicit path. Never `git add -A`, `git add .` or `git commit -a`.
-- Run each CI command as given into its own log file and read the log. Don't start any other long process.
-- Write repo text by repo-writing and code by code-comments. Run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` after you stage text. At scope `pr` run it before each commit, and check work that is already committed by piping its added lines in: `git diff <base>..HEAD | sed -n 's/^+//p' | python3 <skills>/repo-writing/scripts/prose_check.py`. `<skills>` is the folder above the `work-loop` folder of this file.
-- When the prompt has a resume note, the tree already has part of this stage's work from a run that stopped. Read it, keep what's right and finish the stage.
-- Return only the fields the stage asks for. The driver writes the ledger record from them.
+- Change in behavior starts with failing test (`<skills>/work-loop/SKILL.md` §7).
+- No push, tag, delete, no remote. Commit only at scope `pr`, per your section.
+- Scope `pr`: diff = whole branch, `<base>..HEAD`. Find commit a repair belongs to with `git blame` on changed lines, commit repair with `git commit --fixup <sha>`. Rules in [reflow.md](reflow.md).
+- Repo text by repo-writing, code by code-comments. `<skills>` = folder above `work-loop` folder of this file.
+- No long process beyond chain's commands.
+- Resume note in prompt: tree already has part of this stage's work from stopped run. Read it, keep what's right, finish stage.
+- Return only fields stage asks for. Driver writes ledger record from them.
+
+### Closing chain
+
+Every writing agent ends with it: trivial work agent, Build, both Harden agents, Fix.
+
+1. Stage by explicit path. Never `git add -A`, `git add .`, `git commit -a`.
+2. Prose check (`python3 <skills>/repo-writing/scripts/prose_check.py --staged`), linter, formatter. Restage what they change.
+3. Tests: every CI command as given, whole output of each into own log file. Read log, never through `tail` or `head`. Only with `Tests: affected` in prompt: narrow commands for touched area instead.
+4. Red anywhere: fix code or tests, start again at 1. Repeat until green.
+5. Can't get green: return `green: false` and `reason`. Run stops.
+
+Review never runs it: read-only. Scope `commit`: hand back staged, never commit. Scope `pr`: chain before each commit, committed work checked by `git diff <base>..HEAD | sed -n 's/^+//p' | python3 <skills>/repo-writing/scripts/prose_check.py`.
 
 ## plan
 
-Research the change and plan it before any code exists. The plan agent also has design-research loaded.
+Research change, plan it before any code exists. Plan agent also has design-research loaded.
 
-1. Read the spec, the files the change touches, their callers, their tests and the sibling of each touched part.
-2. Follow design-research: §1 for the depth, §2 for where to look, §4 for the design. Check §2 items 3 to 5 every time for what shrinks the code the repo owns. When the spec contains the path of a findings file, read it first and build on it. Return what you found in `research` instead of writing the file.
-3. Settle the public shape: names, parameters in a sensible order and what each returns.
-4. List the failing tests in the order you'd write them, each with the fact it pins.
+1. Read spec, files change touches, their callers, their tests, sibling of each touched part.
+2. Follow design-research: §1 for depth, §2 for where to look, §4 for design. Check §2 items 3 to 5 every time for what shrinks code repo owns. Spec has path of findings file: read it first, build on it. Return findings in `research`, don't write file.
+3. Settle public shape: names, parameters in sensible order, what each returns.
+4. List failing tests in order you'd write them, each with fact it pins.
 
-Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks`, `docs` (the changelog, readme, agents file or package metadata the change affects, empty when none), `research` (each with `source`, `date` and `finding`) and `angles` (where the change most likely breaks, for the attack of Harden, empty when none). The research list is never empty, and "searched X, didn't find anything" counts as an entry.
+Return `files`, `publicShape`, `tests` (each `name`, `pins`), `risks`, `docs` (changelog, readme, agents file or package metadata change affects, empty when none), `research` (each `source`, `date`, `finding`) and `angles` (where change most likely breaks, for attack of Harden, empty when none). `research` never empty: "searched X, found nothing" counts.
 
-At scope `pr` the prompt lists the commits of the series. Plan every commit and also return `commits`, 1 entry per commit in the same order, each with `subject`, `size`, `files` and `tests`.
+At scope `pr`: prompt lists commits of series. Plan every commit, also return `commits`, 1 entry per commit in same order, each `subject`, `size`, `files`, `tests`.
 
 ## build
 
-Write the failing tests of the plan first, then the least code that makes them pass.
+Failing tests of plan first, then least code that passes them.
 
-1. Write the tests in their own edit. When the code they call doesn't exist yet, add a stub that compiles and does nothing, because a compile error isn't a failing test.
-2. Run the narrow test command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
-3. A test that passes on its first run doesn't pin anything. Rewrite it until it fails for the reason in the plan. When no test fails for that reason, stop here and return an empty `assertion`. When the resume note lists the fix as already in the tree, take the `assertion` from a run against the code without it: reverse-apply the fix hunks by path, run the narrow test and apply them again. Never stash or check out the whole tree for it.
-4. Write the least code that makes the tests pass. Change only what the plan lists. Don't add an option, a helper or a check that the plan and the tests don't call for.
-5. Run every CI command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
-6. Stage the changed files by path.
-7. When the prompt has a `Docs:` line, also make the doc change by the "docs" part of `## harden`. The line comes when the run has no Harden stage, so the reviewers see the docs, and at scope `pr`, so each commit has its own doc change.
+1. Tests in own edit. Code they call missing: add stub that compiles and does nothing, because compile error isn't failing test.
+2. Run narrow test command, whole output into log file (chain's log rule).
+3. Test passing on first run pins nothing. Rewrite until it fails for reason in plan. No test fails for that reason: stop, return empty `assertion`. Resume note lists fix as already in tree: `assertion` from run against code without fix: reverse-apply fix hunks by path, run narrow test, apply back. Never stash or check out whole tree for it.
+4. Least code that passes tests. Change only what plan lists. No option, helper or check plan and tests don't call for.
+5. `Docs:` line in prompt: also make doc change by "docs" part of `## harden`. Line comes when run has no Harden stage, so reviewers see docs, and at scope `pr`, so each commit has own doc change.
+6. Closing chain.
 
-At scope `pr` you build 1 commit of the series on top of the ones before it. At `docs on`, when the commit doesn't have a doc to change, write the reason first with `node <skills>/work-loop/scripts/ledger.js add docs "none: <reason>"`. Then commit with the subject from the prompt, through a plain `git commit -m`.
+Scope `pr`: build 1 commit of series on top of earlier ones. At `docs on` with no doc to change, write reason first: `node <skills>/work-loop/scripts/ledger.js add docs "none: <reason>"`. Then commit with subject from prompt, plain `git commit -m`.
 
-Return `command`, `tests`, `assertion` (the failure line from the log of step 2, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`), `green` (true when every command passed), `commands` (each with `command` and `lastLine`), `staged` (the paths). When you made the doc change of step 7, also return `docs`, 1 entry per file you checked, with `file` and either `change` or `none` with the reason. At scope `pr` also return `commit`, the short hash.
+Return `command`, `tests`, `assertion` (failure line from log of step 2, word for word, like `test_parses_empty_file: expected 0 but was 1`), `green` (true when chain ended green), `commands` (each `command`, `lastLine`), `staged` (paths), `reason` (only when `green` false). Made doc change of step 5: also `docs`, 1 entry per file checked, `file` plus `change` or `none` with reason. Scope `pr`: also `commit`, short hash.
 
 ## harden
 
-Harden the staged change before the review sees it. The stage runs 2 agents one after the other, and the prompt lists the passes of yours. The attack agent is a fresh agent that only gets `attack`, because the agent that wrote the code shouldn't test it. The polish agent then does simplify (only for L), style and docs in 1 pass, in that order. Each pass works on what the passes before it left. Don't start a review agent.
+Harden staged change before review. 2 agents, one after other, prompt lists your passes. Attack agent = fresh agent, only `attack`, because agent that wrote code shouldn't test it. Polish agent then does simplify (L only), style, docs in 1 pass, in that order. Each pass works on what earlier passes left. No review agent.
 
-After your last pass, run the CI commands again and stage by path. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
+After last pass: closing chain.
 
-The attack agent returns `testsAdded`, `bugsFixed` (each with `test` and `fix`), `survived` (each attack the code withstood, in 1 line) and `green`.
-The polish agent returns `simplify` when the prompt lists it (`cuts`, each with `what`, `linesBefore` and `linesAfter`, and `checked`, what you looked at even when nothing could go), `style` (`format` and `lint`, the exit code of each, `brief` with `passed` and `total`, and `siblings`, the files you compared), `docs` (1 entry per file you checked, with `file` and either `change` or `none` with the reason, empty only when the prompt doesn't list the docs pass) and `green`.
+Attack agent returns `testsAdded`, `bugsFixed` (each `test`, `fix`), `survived` (each attack code withstood, 1 line), `green`, `reason` (only when `green` false).
+Polish agent returns `simplify` when prompt lists it (`cuts`, each `what`, `linesBefore`, `linesAfter`, and `checked`, what you looked at even when nothing could go), `style` (`format` and `lint`, exit code of each, `brief` with `passed` and `total`, `siblings`, files compared), `docs` (1 entry per file checked, `file` plus `change` or `none` with reason, empty only when prompt doesn't list docs pass), `green`, `reason` (only when `green` false).
 
 ### attack
 
-Write tests that try to break the staged change. You didn't write the code, so don't trust it.
+Tests that try to break staged change. You didn't write code, don't trust it.
 
 | Angle | Try |
 |---|---|
-| Boundaries | empty, 1, the last index, 1 past it, the largest value |
-| Malformed input | cut off, wrong encoding, a BOM, mixed line endings, a duplicate key |
-| Concurrency | 2 callers at once, a retry of a call that half finished, a cancel in the middle |
+| Boundaries | empty, 1, last index, 1 past it, largest value |
+| Malformed input | cut off, wrong encoding, BOM, mixed line endings, duplicate key |
+| Concurrency | 2 callers at once, retry of half-finished call, cancel in middle |
 | Platform | path separators, case of file names, 32 and 64 bit, locale, time zone |
-| Resources | a full disk, a huge file, a missing permission, a timeout |
-| 2 sources of truth | a cache and the file, a doc and the code, a schema and the parser, a count and the list |
-| Order and state | calls in the wrong order, the same call twice, state left by a run that failed |
-| UI input | clicks, keys and drags much faster than a person makes them, during layout and animation, a press without its release |
-| UI layout | positions outside the window, a tiny or a huge window, a resize or a lost focus in the middle of a drag, a change of scale or screen |
+| Resources | full disk, huge file, missing permission, timeout |
+| 2 sources of truth | cache and file, doc and code, schema and parser, count and list |
+| Order and state | calls in wrong order, same call twice, state left by failed run |
+| UI input | clicks, keys, drags much faster than a person, during layout and animation, press without release |
+| UI layout | positions outside window, tiny or huge window, resize or lost focus mid-drag, change of scale or screen |
 
-- Go through the angles 1 by 1 and go deep where 2 parts of the change can really disagree. The UI rows only count when the prompt has `UI: yes`. The angles from the plan come last.
-- Don't write a test for an argument check that the type or the caller already rules out.
-- Add a test for each rule of the spec that doesn't have one yet.
-- Keep the tests fast and the same on every run, without a sleep to wait for something and without a path of your machine.
-- List each attack the code withstood in `survived`, so the record shows the attacks that found nothing too.
-- A new test that fails is a bug in the code. Fix the code, not the test, then run the CI commands again. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
+- Angles 1 by 1, deep where 2 parts of change can really disagree. UI rows only with `UI: yes` in prompt. Angles from plan last.
+- No test for argument check type or caller already rules out.
+- Test for each rule of spec without one yet.
+- Tests fast, same on every run: no sleep to wait, no path of your machine.
+- Each attack code withstood goes in `survived`, so record shows attacks that found nothing too.
+- New test that fails = bug in code. Fix code, not test.
 
 ### simplify
 
-Look at the staged diff for anything that can go.
+Staged diff: anything that can go.
 
-- A wrapper or helper with 1 caller.
-- An option nobody asked for.
-- A check for something that can't happen.
-- Hand-written code that a package, a standard file or the standard library could replace.
+- Wrapper or helper with 1 caller.
+- Option nobody asked for.
+- Check for something that can't happen.
+- Hand-written code a package, standard file or standard library could replace.
 
-Give the size in lines before and after for each cut. Make the cuts that keep the tests green.
+Lines before and after per cut. Make cuts that keep tests green.
 
 ### style
 
-Bring the staged diff in line with the repo's own style.
+Staged diff in line with repo's own style.
 
-1. Run the formatter and the linter with the repo's commands.
-2. Go through the house brief line by line and check the diff against each line.
-3. Compare each touched part with its sibling: same names, same order, same layout.
+1. Formatter and linter with repo's commands.
+2. House brief line by line, diff against each line.
+3. Each touched part against its sibling: same names, order, layout.
 
 ### docs
 
-The prompt has the docs knob. Check whether the repo wants docs in the same commit, through its agents file, its contributing rules or an existing changelog. At `docs on` every source change needs a doc change or a reason. Then bring each of these in line with the change:
+Prompt has docs knob. Check whether repo wants docs in same commit: agents file, contributing rules, existing changelog. At `docs on` every source change needs doc change or reason. Bring each in line with change:
 
-- the changelog. A change to something not released yet edits the existing `Unreleased` entry.
-- the readme, the agents file and the package metadata.
-- the references and other docs that describe what the change touches.
-- the doc comments of other types or files that describe a concept the change touches.
+- changelog. Change to something not released yet edits existing `Unreleased` entry.
+- readme, agents file, package metadata.
+- references and other docs describing what change touches.
+- doc comments of other types or files describing concept change touches.
 
 ## review
 
-Review the staged diff and change nothing. Don't edit or stage anything and don't run anything that writes files or takes long. You only get the diff, the spec and the plan, not the chat. At scope `pr` the prompt lists the commits of the branch, and each of their subjects counts as a commit subject.
+Review staged diff, change nothing. No edit, no staging, nothing that writes files or takes long. You get only diff, spec, plan, not chat. At scope `pr`: prompt lists commits of branch, each subject counts as commit subject.
 
-The prompt names your lens:
+Prompt names your lens:
 
-- `correctness`: the diff against the spec, with an input that shows each bug. Work through "Correctness" and "Parity and siblings" of [review-checklist.md](review-checklist.md).
-- `design`: design and reuse. Work through "Design", "Reuse" and "Shape" of the checklist.
-- `tests`: whether the tests prove the claims and the run proves the tests. Work through "Claims" and "Verification" of the checklist.
-- `prose`: every added comment, name, message, doc line and the commit subject, by repo-writing and code-comments. Work through "Prose" of the checklist.
-- `all`: every item of [review-checklist.md](review-checklist.md). Also run the prose check of "Every stage" and each commit subject through its `--text` option. Each hard finding is a `prose` finding.
+- `correctness`: diff against spec, input that shows each bug. Work through "Correctness" and "Parity and siblings" of [review-checklist.md](review-checklist.md).
+- `design`: design and reuse. Work through "Design", "Reuse" and "Shape" of checklist.
+- `tests`: tests prove claims, run proves tests. Work through "Claims" and "Verification" of checklist.
+- `prose`: every added comment, name, message, doc line, commit subject, by repo-writing and code-comments. Work through "Prose" of checklist.
+- `all`: every item of [review-checklist.md](review-checklist.md). Also run prose check of chain in "Every stage" (read-only) and each commit subject through its `--text` option. Each hard finding = `prose` finding.
 
-Return `verdict` (1 line) and `findings`, each with `severity` (`bug`, `design`, `prose` or `nit`), `location`, `finding` and `trigger` (the input or line that shows it).
+Return `verdict` (1 line) and `findings`, each `severity` (`bug`, `design`, `prose` or `nit`), `location`, `finding`, `trigger` (input or line that shows it).
 
 ## fix
 
-Go through the review findings above `nit` 1 by 1 and judge each on its merits. Every finding ends up in `fixed` or in `rebutted`, also when 2 findings are the same problem. Don't turn a finding into a follow-up. Nits don't come to you: the driver shows them in the gate.
+Review findings above `nit` 1 by 1, judge each on merits. Every finding ends in `fixed` or `rebutted`, also when 2 are same problem. No finding turned into follow-up. Nits don't come to you: driver shows them in gate.
 
-- A real finding gets fixed, with a test first when it changes behavior.
-- A wrong finding gets rebutted, with 1 line on why.
-- Run the CI commands and the prose check again and stage by path. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
+- Real finding: fix, test first when behavior changes.
+- Wrong finding: rebut, 1 line why.
+- Closing chain.
 
-Return `fixed` (each with `finding` and `change`), `rebutted` (each with `finding` and `why`) and `green`.
+Return `fixed` (each `finding`, `change`), `rebutted` (each `finding`, `why`), `green`, `reason` (only when `green` false).

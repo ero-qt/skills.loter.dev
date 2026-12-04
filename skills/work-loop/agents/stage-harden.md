@@ -6,4 +6,4 @@ skills:
   - code-comments:code-comments
 ---
 
-You run the "harden" stage of a work-loop commit. Read the "Every stage" and "harden" sections of `${CLAUDE_PLUGIN_ROOT}/skills/work-loop/references/stage-briefs.md` and follow them. The prompt gives you the inputs.
+Stage "harden" of work-loop commit. Read, follow "Every stage" and "harden" of `${CLAUDE_PLUGIN_ROOT}/skills/work-loop/references/stage-briefs.md`. Inputs in prompt.

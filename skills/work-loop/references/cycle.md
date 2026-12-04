@@ -6,13 +6,35 @@ How the stages of [stages.md](stages.md) run, who writes their records and how a
 
 You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. Stage agents run the rest: Plan, Build, Harden, Review and Fix, as far as the size has them. They only ever start through the workflow, never as agents you send yourself. [stage-briefs.md](stage-briefs.md) has the brief of each one.
 
-Start 1 run of the plugin's `commit-cycle` workflow per S, M or L commit, as `/work-loop:commit-cycle`, always from its first stage. At scope `pr` 1 run covers the whole PR instead ([Scope](#scope)). Pass it `scope`, `subject` and `size` (or `commits` at scope `pr`), `docs` (the knob), `skip` (each stage dropped by choice, with the reason), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI) and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate, at scope `pr` also the `commits` with their hashes. A stop also returns the `stage` and the `reason`. It stops at once for trivial work.
+Start 1 run of the plugin's `commit-cycle` workflow per S, M or L commit, as `/work-loop:commit-cycle`, always from its first stage. At scope `pr` 1 run covers the whole PR instead ([Scope](#scope)). Pass it `scope`, `subject` and `size` (or `commits` at scope `pr`), `docs` (the knob), `skip` (each stage dropped by choice, with the reason), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI), `tests` (`affected` only when the user wants the test runs narrowed to the touched area, left out otherwise) and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate, at scope `pr` also the `commits` with their hashes. A stop also returns the `stage` and the `reason`. It stops at once for trivial work.
 
 A session without the Workflow tool can't run a size. Tell the user in the read-back and ask them to turn workflows on, or to let the work go by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review.
 
 The path line of the read-back has the model of each role. Rank the models by what the session tells you about them, like the model list of the agent tool or the user's notes. When you can't tell which model is the strongest, run every role on the session's own model and say so in the path line. Pass each agent its model by name. Plan and review agents are always read-only.
 
 The size and path line of the read-back is the yes for the stage agents of each commit, so don't ask again per commit.
+
+## Agent prompts
+
+Every prompt that starts an agent (a stage agent, the trivial work agent, the branch reviewer, a fan-out) has this reminder: `Focus exclusively on work. Send no or very few messages between swaths of tool calls.` The workflow puts it in every stage prompt.
+
+Everything written for an agent is in fragments, without articles or filler: prompts, briefs, job texts, agent files and the reports agents return. Text for people stays in full sentences: the readme, the changelog, `SKILL.md` and all repo text an agent writes.
+
+## Trivial work
+
+Trivial work has no size and no run. Start 1 subagent with the Agent tool: the general agent, model `opus`. Don't make the change yourself. Its prompt:
+
+```text
+Focus exclusively on work. Send no or very few messages between swaths of tool calls.
+Job: <change in 1 line>. Trivial: no logic change, no test first.
+Repo: <path>, branch <branch>. House brief: <path>.
+CI commands:
+- <command>
+Do change, doc change if house brief wants one, then closing chain of "Every stage" in <path of stage-briefs.md>. Hand back staged, never commit.
+Report terse full: staged paths, last line of each command, or red + reason.
+```
+
+Then verify, gate and record as for every commit. A red report stops the commit: show the user the reason.
 
 ## Scope
 
@@ -25,7 +47,7 @@ The `scope` knob picks what 1 run covers: `commit` (the default) or `pr`, the wh
 5. After the run, fold the fixups by [reflow.md](reflow.md). The branch isn't pushed yet, so the fold doesn't need a gate.
 6. When the fold gave the commits new hashes, put them in place of the ones the run returned, in the order of the series. Write 1 `build` and 1 `commit` record per commit. Then show the whole series at 1 gate, 1 line per commit. When the user corrects a commit, make a fixup, fold it and show the gate again.
 
-Skip the branch review of SKILL.md §8 after a run of scope `pr`, because the Review of the run already read the whole branch. A commit that can't have a failing test, like a rename, a move or a change to docs alone, stops Build. Do it by hand before or after the run, or run that series at scope `commit`. An agent's commit waits for the passphrase when commits are signed, and never goes unsigned. When signing is on and the user is away, start the run at scope `commit` instead.
+Skip the branch review of SKILL.md §8 after a run of scope `pr`, because the Review of the run already read the whole branch. A commit that can't have a failing test, like a rename, a move or a change to docs alone, stops Build. Give it to the [trivial work](#trivial-work) agent before or after the run, or run that series at scope `commit`. An agent's commit waits for the passphrase when commits are signed, and never goes unsigned. When signing is on and the user is away, start the run at scope `commit` instead.
 
 ## Records
 
@@ -35,13 +57,13 @@ The first L commit of a branch writes a record for each of the 10 stages. Later 
 
 ## Stops
 
-A stage that can't reach its proof stops the cycle. That happens when Build has no test that fails first, when a CI command still fails after Build, Harden or Fix, or when an agent doesn't return. Don't run the next stage. Fix the cause or show the user the stage, the reason and the last log lines.
+A stage that can't reach its proof stops the cycle. That happens when Build has no test that fails first, when an agent doesn't return, or when a writing agent can't get its closing chain green. A writing agent repairs what fails and runs its chain again by itself. A stop for red means it couldn't, with its `reason` in the stop. Don't run the next stage. Fix the cause or show the user the stage, the reason and the last log lines.
 
 To run the stopped stage again, relaunch the workflow with `resumeFromRunId` and a resume note for that stage. Without the note the saved result comes back and the run stops at the same place.
 
 ## House brief
 
-Keep the house rules of a repo in `$(git rev-parse --git-common-dir)/work-loop/house.md`, 60 lines or fewer. Write it at the setup step of SKILL.md, from the agents file, the editor and linter config, the CI commands, the corrections the user made in this repo and the defaults of these skills. When the agents file bans commit trailers, run `set trailers off` of the work-ethic knob script while you write the brief. Every stage agent gets its path, and the house style pass of Harden checks the diff against it line by line.
+Keep the house rules of a repo in `$(git rev-parse --git-common-dir)/work-loop/house.md`, 60 lines or fewer. Write it at the setup step of SKILL.md, from the agents file, the editor and linter config, the CI commands, the corrections the user made in this repo and the defaults of these skills. When the agents file bans commit trailers, run `set trailers off` of the work-ethic knob script while you write the brief. Every stage agent gets its path, and the house style pass of Harden checks the diff against it line by line. Agents read it, so write it in fragments ([Agent prompts](#agent-prompts)).
 
 Claude Code asks before the Write and Edit tools or a shell redirect change a file under `.git`, so write the brief while the user can answer. When the user corrects something, add the line to the brief in the same turn. After a compaction, read the brief before you ask the user anything about the repo.
 

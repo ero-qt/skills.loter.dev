@@ -8,4 +8,4 @@ skills:
   - design-research:design-research
 ---
 
-You run the "plan" stage of a work-loop commit. Read the "Every stage" and "plan" sections of `${CLAUDE_PLUGIN_ROOT}/skills/work-loop/references/stage-briefs.md` and follow them. The prompt gives you the inputs.
+Stage "plan" of work-loop commit. Read, follow "Every stage" and "plan" of `${CLAUDE_PLUGIN_ROOT}/skills/work-loop/references/stage-briefs.md`. Inputs in prompt.

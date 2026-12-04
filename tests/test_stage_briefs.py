@@ -9,6 +9,8 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 WORK_LOOP = os.path.join(ROOT, "skills", "work-loop")
 REFERENCES = os.path.join(WORK_LOOP, "references")
 WORKFLOW = os.path.join(WORK_LOOP, "workflows", "commit-cycle.js")
+# Stages whose agents write files. Each ends with the closing chain of "Every stage".
+WRITING = ["build", "harden", "fix"]
 
 # Rows of the stage table in stages.md, mapped to the brief that runs them. The driver runs the rows mapped to None.
 STAGES = {
@@ -46,6 +48,10 @@ def workflow_sizes():
     lenses = dict(re.findall(r"(\w): \[([^\]]*)\]", script.split("const LENSES = {", 1)[1].split("}", 1)[0]))
     names = lambda items: re.findall(r"'(\w+)'", items)
     return {size: names(items) for size, items in stages.items()}, {size: names(items) for size, items in lenses.items()}
+
+
+def closing_chain(briefs):
+    return section(briefs, "Every stage").split("### Closing chain\n", 1)[1]
 
 
 def table_rows(text, heading):
@@ -95,21 +101,56 @@ class StageBriefs(unittest.TestCase):
 
         for agent, fields in [("attack", ["testsAdded", "bugsFixed", "survived", "green"]),
                               ("polish", ["simplify", "style", "docs", "green"])]:
-            reply = intro.split(f"The {agent} agent returns ", 1)[1].split("\n", 1)[0]
+            reply = intro.split(f"{agent.capitalize()} agent returns ", 1)[1].split("\n", 1)[0]
             for field in fields:
                 with self.subTest(agent=agent, field=field):
                     self.assertIn(f"`{field}`", reply)
 
-    # A run cut off with tail or head hides the failure and costs a rerun, so every brief of a stage that runs tests asks for the whole output.
-    def test_stages_that_run_tests_keep_the_whole_output(self):
+    # Every writing agent ends with the same chain, so it lives once in "Every stage" and the sections point at it.
+    def test_closing_chain_is_written_once(self):
         briefs = read(os.path.join(REFERENCES, "stage-briefs.md"))
-        for stage in ["build", "harden", "fix"]:
+        chain = closing_chain(briefs)
+
+        steps = ["Stage by explicit path", "Prose check", "Restage", "Tests:", "start again", "Repeat until green",
+                 "`reason`", "Run stops"]
+        places = [chain.find(step) for step in steps]
+        self.assertNotIn(-1, places, dict(zip(steps, places)))
+        self.assertEqual(places, sorted(places))
+        for text in ["git add -A", "tail", "prose_check.py --staged"]:
+            with self.subTest(text=text):
+                self.assertEqual(briefs.count(text), 1)
+
+    # Each writer ends with the chain and Review only reads. At scope commit the driver commits after its gate.
+    def test_closing_chain_names_its_writers_and_the_hand_back(self):
+        chain = closing_chain(read(os.path.join(REFERENCES, "stage-briefs.md")))
+
+        for term in ["trivial work agent", "Build", "both Harden agents", "Fix", "Review never runs it",
+                     "hand back staged, never commit"]:
+            with self.subTest(term=term):
+                self.assertIn(term, chain)
+
+    # A run cut off with tail or head hides the failure and costs a rerun, so the chain keeps the whole output, and
+    # every writing stage ends with it. Plan and review only read.
+    def test_writing_stages_end_with_the_closing_chain(self):
+        briefs = read(os.path.join(REFERENCES, "stage-briefs.md"))
+
+        self.assertIn("whole output", closing_chain(briefs))
+        for stage in WRITING:
             with self.subTest(stage=stage):
-                section = briefs.split(f"## {stage}\n", 1)[1].split("\n## ", 1)[0]
-                self.assertIn("whole output", section)
+                self.assertIn("losing chain", section(briefs, stage))
+        for stage in ["plan", "review"]:
+            with self.subTest(stage=stage):
+                self.assertNotIn("losing chain", section(briefs, stage))
         rows = [line for line in read(os.path.join(REFERENCES, "stages.md")).splitlines()
                 if line.startswith("| Driver verify")]
         self.assertTrue(any("whole output" in row for row in rows))
+
+    # Tests narrowed to the touched area miss a break elsewhere, so the whole CI runs unless the prompt opts out.
+    def test_chain_runs_every_ci_command_unless_told(self):
+        chain = closing_chain(read(os.path.join(REFERENCES, "stage-briefs.md")))
+
+        self.assertIn("every CI command", chain)
+        self.assertIn("`Tests: affected`", chain)
 
     # The workflow lists the passes in this order, and the brief has 1 part per pass so each pass reads only its own.
     def test_harden_brief_has_its_passes_in_order(self):
@@ -196,7 +237,7 @@ class SizesAndTheWorkflow(unittest.TestCase):
                 self.assertIn(term, section(briefs, "Every stage"))
         self.assertEqual(briefs.count("--fixup"), 1)
 
-    # Trivial work goes by hand and has no size, so the size table only has the levels of the workflow.
+    # Trivial work has no size, so the size table only has the levels of the workflow.
     def test_size_table_has_no_trivial_row(self):
         skill = read(os.path.join(WORK_LOOP, "SKILL.md"))
         rows = [line.split("|")[1].strip() for line in section(skill, "Size and path").splitlines()
@@ -222,18 +263,18 @@ class Sync(unittest.TestCase):
                 self.assertEqual(int(cost[size]), agents)
 
     # The size columns of the stage table and the workflow are 2 sources of truth for the agent stages of each size.
-    # The by hand column has no agent stage, because work by hand starts no agent.
+    # Trivial work runs no stage of the workflow. Its 1 opus agent does the work of Build.
     def test_stage_table_matches_the_workflow(self):
         stages, lenses = workflow_sizes()
         rows = [line.split("|")[1:-1] for line in section(read(os.path.join(REFERENCES, "stages.md")), "Stages per size").splitlines()
                 if line.startswith("| ") and not line.startswith("| Stage")]
-        header = ["by hand", "S", "M", "L"]
+        header = ["trivial work", "S", "M", "L"]
         for column, size in enumerate(header, 1):
             agent_rows = [(STAGES[re.sub(r" \(.*\)$", "", row[0].strip())], row[column].strip()) for row in rows
                           if STAGES[re.sub(r" \(.*\)$", "", row[0].strip())] and row[column].strip()]
             with self.subTest(size=size):
-                if size == "by hand":
-                    self.assertEqual([stage for stage, _ in agent_rows], ["build"])
+                if size == "trivial work":
+                    self.assertEqual(agent_rows, [("build", "opus agent")])
                     continue
                 self.assertEqual([stage for stage, _ in agent_rows], stages[size])
                 review = dict(agent_rows)["review"]
@@ -252,6 +293,61 @@ class Sync(unittest.TestCase):
                     self.assertRegex(item, r"^(Plan|Plan in depth|Build|Harden|Review \(\d reviewers?\)|Fix)$")
                 self.assertEqual([item.split()[0].lower() for item in items], stages[size])
                 self.assertIn(f"Review ({len(lenses[size])} reviewer", listed)
+
+
+class Arguments(unittest.TestCase):
+    # The driver passes what cycle.md lists, so an argument of the script missing there never gets passed.
+    def test_cycle_names_every_argument_of_the_workflow(self):
+        cycle = read(os.path.join(REFERENCES, "cycle.md"))
+
+        for name in sorted(set(re.findall(r"\bargs\.(\w+)", read(WORKFLOW)))):
+            with self.subTest(argument=name):
+                self.assertIn(f"`{name}`", cycle)
+
+
+class AgentPrompts(unittest.TestCase):
+    # The script, the reference and the template each have the reminder, and all 3 need the same wording.
+    def test_focus_reminder_has_1_wording(self):
+        cycle = read(os.path.join(REFERENCES, "cycle.md"))
+        focus = re.search(r"^const FOCUS = '([^']+)'", read(WORKFLOW), re.M)
+        first = re.search(r"^```text\n(.+)$", section(cycle, "Trivial work"), re.M)
+        assert focus is not None, "FOCUS constant not found in the workflow script"
+        assert first is not None, "prompt template not found in Trivial work"
+        script = focus.group(1)
+        template = first.group(1)
+
+        self.assertIn(f"`{script}`", section(cycle, "Agent prompts"))
+        for starter in ["stage agent", "trivial work agent", "branch reviewer", "fan-out"]:
+            with self.subTest(starter=starter):
+                self.assertIn(starter, section(cycle, "Agent prompts"))
+        self.assertEqual(template, script)
+        self.assertIn("fragments", section(cycle, "Agent prompts"))
+        self.assertNotIn(script, read(os.path.join(WORK_LOOP, "SKILL.md")))
+        self.assertNotIn(script, read(os.path.join(REFERENCES, "stage-briefs.md")))
+
+    # Trivial work still needs its chain and its hand-back, so 1 opus agent does it and the main session doesn't.
+    def test_trivial_work_goes_to_the_opus_agent(self):
+        size_and_path = section(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path")
+        trivial = section(read(os.path.join(REFERENCES, "cycle.md")), "Trivial work")
+
+        for term in ["opus", "never you", "`Path: opus agent", "(references/cycle.md#trivial-work)"]:
+            with self.subTest(term=term):
+                self.assertIn(term, size_and_path)
+        for term in ["Agent tool", "general agent", "model `opus`", "yourself", "closing chain", "never commit",
+                     "red + reason", "red report stops"]:
+            with self.subTest(term=term):
+                self.assertIn(term, trivial)
+        self.assertNotIn("by hand", size_and_path)
+
+    # Trivial work never goes by hand, so every place that routes it points at the opus agent.
+    def test_trivial_work_routes_name_the_opus_agent(self):
+        skill = read(os.path.join(WORK_LOOP, "SKILL.md"))
+        scope = section(read(os.path.join(REFERENCES, "cycle.md")), "Scope")
+
+        self.assertIn("`opus agent` in place of its size", section(skill, "6. PR plan"))
+        self.assertIn("the opus agent -> present", section(skill, "The order"))
+        self.assertIn("(#trivial-work)", scope)
+        self.assertNotIn("by hand", scope)
 
 
 class Links(unittest.TestCase):

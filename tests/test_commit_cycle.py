@@ -14,6 +14,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(ROOT, "skills", "work-loop", "workflows", "commit-cycle.js")
 HARNESS = os.path.join(ROOT, "tests", "workflow_harness.js")
 NODE = shutil.which("node") or "node"
+FOCUS = "Focus exclusively on work. Send no or very few messages between swaths of tool calls."
 
 ARGS = {
     "subject": "Add a parser for config files",
@@ -201,12 +202,13 @@ class Stages(unittest.TestCase):
         self.assertEqual(labels(output), ["build", "review:all", "fix"])
         self.assertEqual(stages(output), ["build", "docs", "review", "fix"])
 
-    # Trivial work goes by hand, so the script stops before it starts an agent.
+    # Trivial work has no size and no run, so the script stops before it starts an agent.
     def test_trivial_stops_before_any_agent(self):
         output = run(size="trivial")
 
         self.assertEqual(output["result"]["status"], "stopped")
-        self.assertIn("by hand", output["result"]["reason"])
+        self.assertIn("no size", output["result"]["reason"])
+        self.assertNotIn("by hand", output["result"]["reason"])
         self.assertEqual(output["calls"], [])
 
     def test_S_build_gets_no_plan_and_makes_the_docs(self):
@@ -755,6 +757,62 @@ class Agents(unittest.TestCase):
                 for text in [ARGS["subject"], ARGS["spec"], ARGS["houseBrief"], ARGS["briefs"], "ruff check .",
                              "size L", "main"]:
                     self.assertIn(text, item["prompt"])
+
+    # A stage agent that chats between its tool calls costs the driver's context, so every prompt opens with the
+    # reminder to keep to the work.
+    def test_every_prompt_starts_with_the_focus_reminder(self):
+        for output in (run(), run_pr()):
+            for item in output["calls"]:
+                with self.subTest(label=item["label"]):
+                    self.assertTrue(item["prompt"].startswith(FOCUS + "\n"), item["prompt"][:120])
+
+    # Replies go back to the driver, so they come in fragments. Repo text keeps full sentences.
+    def test_every_prompt_asks_for_a_terse_reply(self):
+        for item in run()["calls"]:
+            with self.subTest(label=item["label"]):
+                self.assertIn("Reply: terse full", item["prompt"])
+
+    # Every writing stage runs each CI command whole by default. Only the driver can narrow the runs.
+    def test_affected_tests_are_opt_in(self):
+        for item in run()["calls"]:
+            with self.subTest(label=item["label"], tests="default"):
+                self.assertNotIn("Tests:", item["prompt"])
+        for item in run(tests="affected")["calls"]:
+            with self.subTest(label=item["label"], tests="affected"):
+                writes = item["label"].split(":")[0] in ("build", "harden", "fix")
+                self.assertEqual("Tests: affected" in item["prompt"], writes)
+        for item in run(tests="all")["calls"]:
+            with self.subTest(label=item["label"], tests="all"):
+                self.assertNotIn("Tests:", item["prompt"])
+
+    # A writing stage repairs red itself and runs its chain again. Only one that can't get green stops the run, and
+    # the driver needs its reason to show the user.
+    def test_stage_that_cant_get_green_stops_with_its_reason(self):
+        why = {"green": False, "reason": "port 80 is taken"}
+        cases = [
+            ("build", replies_with(build=dict(REPLIES["build"], **why))),
+            ("harden:attack", attacked(**why)),
+            ("harden:polish", polished(**why)),
+            ("fix", replies_with(fix=dict(REPLIES["fix"], **why))),
+        ]
+        for label, replies in cases:
+            with self.subTest(label=label):
+                output = run(replies=replies)
+                self.assertEqual(output["result"]["status"], "stopped")
+                self.assertEqual(output["result"]["stage"], label.split(":")[0])
+                self.assertIn("port 80 is taken", output["result"]["reason"])
+
+    def test_writing_schemas_take_a_reason(self):
+        output = run()
+
+        for label in ("build", "harden:attack", "harden:polish", "fix"):
+            with self.subTest(label=label):
+                schema = call(output, label)["schema"]
+                self.assertIn("reason", schema["properties"])
+                self.assertNotIn("reason", schema["required"])
+        for label in ("plan", "review:correctness"):
+            with self.subTest(label=label):
+                self.assertNotIn("reason", call(output, label)["schema"]["properties"])
 
     # The runtime checks each reply against its schema, so a schema that goes away lets a broken reply through.
     def test_every_agent_gets_a_schema_for_its_reply(self):

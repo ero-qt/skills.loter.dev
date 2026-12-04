@@ -1,11 +1,11 @@
 ---
 name: work-loop
-description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, commits with the failing test first (the commit-cycle workflow at size S, M or L, per commit or once per PR, trivial work by hand), each presented and approved, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments, design-research and terse-replies."
+description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, commits with the failing test first (the commit-cycle workflow at size S, M or L, per commit or once per PR, trivial work by 1 opus agent), each presented and approved, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments, design-research and terse-replies."
 ---
 
 # Work loop
 
-One change, one fixed path, a gate before every artifact. The size of each commit picks the stages of its workflow run. Don't drop a step because the task looks small, the session is long or a compaction happened.
+One change, one fixed path, a gate before every artifact. Don't drop a step because the task looks small, the session is long or a compaction happened.
 
 Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder with these skills, one level above the base directory shown when a skill loads. Run Python scripts with `python3` (`python` on Windows).
 
@@ -34,9 +34,9 @@ A size is a level of the `commit-cycle` workflow and nothing else: it means 1 ru
 | M | Several behaviors, a new type that isn't public or a change to the public surface | Plan, Build, Harden, Review (1 reviewer), Fix |
 | L | New feature, new public type, new dependency, new tool or more than about 300 lines | Plan in depth, Build, Harden, Review (4 reviewers), Fix |
 
-Trivial work is a change without logic that the compiler, formatter or tests prove: a rename, a version bump, a typo. It goes by hand, without a size, a workflow or a review agent. Its line is `Path: by hand (<reason>).`
+Trivial work is a change without logic that the compiler, formatter or tests prove: a rename, a version bump, a typo. 1 opus subagent does it with the [cycle.md](references/cycle.md#trivial-work) prompt, never you, without a size, a workflow or a review agent. Its line is `Path: opus agent (<reason>).`
 
-Plan and Review run on the strongest model the session offers, at low effort, and the other stages on a cheaper strong model. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) how a run goes.
+Plan and Review run on the strongest model the session offers, at low effort, and the other stages on a cheaper strong model. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) how a run goes and what agent prompts need.
 
 ## Knobs
 
@@ -60,7 +60,7 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 ```text
 setup (once per repo) -> state check -> read-back: the next piece, its size and path -> Go?
   -> research -> (issue draft -> Approve?)* -> branch -> PR plan: commits, each with its size -> Go?
-  -> ( commit cycle of the size, or by hand -> present -> Approve?, or commit on auto )+
+  -> ( commit cycle of the size, or the opus agent -> present -> Approve?, or commit on auto )+
   -> branch review -> (fixups)* -> fold and reflow check -> (PR draft -> Approve?)+ -> push, open PR
   -> watch reviews and CI -> after merge
 ```
@@ -89,7 +89,7 @@ bash <skills>/work-loop/scripts/state.sh "login timeout" "session cookie"
 
 ## 2. Read-back
 
-Pick the next piece of work that stands alone as 1 PR. A few lines: the change as understood and the options in effect (the size and path line, branch name, issue or not). A quick look at the code to understand the request is fine first, but deeper research waits for `Go?`. When a request seems to go against a documented design, say so in the read-back. Open options (issue or not, branch base) go in the read-back as one line each with the default you'd pick, so the user's answer to `Go?` settles them. End on a bare `Go?`.
+Pick the next piece of work that stands alone as 1 PR. A few lines: the change as understood, the size and path line and the branch name. A quick look at the code to understand the request is fine first, but deeper research waits for `Go?`. When a request seems to go against a documented design, say so in the read-back. Open options (issue or not, branch base) go in the read-back as one line each with the default you'd pick, so the user's answer to `Go?` settles them. End on a bare `Go?`.
 
 ## 3. Research
 
@@ -114,7 +114,7 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 
 - Settle the public API shape before sketching an implementation.
 - Check in every plan for a package or another existing solution that shrinks the code the repo owns (design-research §2).
-- Post the plan of the PR as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. A trivial commit gets `by hand` in place of its size. `Go?`
+- Post the plan of the PR as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. A trivial commit gets `opus agent` in place of its size. `Go?`
 - Build only what was asked and what the issue needs. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name. Ask before adding a limit, guard or refusal the task doesn't strictly need (design-research §4).
 
 ## 7. Commit loop

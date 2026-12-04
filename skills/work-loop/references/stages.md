@@ -10,12 +10,12 @@ node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_fi
 
 ## Stages per size
 
-| Stage | by hand | S | M | L |
+| Stage | trivial work | S | M | L |
 |---|---|---|---|---|
 | Slice plan (once per branch) | | | | yes |
 | State check | yes | yes | yes | yes |
 | Plan and research | | | agent | agent, in depth |
-| Build | yes | agent, also the docs | agent | agent |
+| Build | opus agent | agent, also the docs | agent | agent |
 | Harden | | | attack, style, docs | attack, simplify, style, docs |
 | Review | | 1 agent | 1 agent | 4 agents |
 | Fix | | if findings | if findings | if findings |
@@ -23,7 +23,7 @@ node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_fi
 | Gate | yes | yes | yes | yes |
 | Record | yes | yes | yes | yes |
 
-At scope `pr` 1 run covers the whole PR ([cycle.md](cycle.md#scope)). Trivial work goes by hand, without a size. You run CI's formatter and linter and make the doc change yourself. S, M and L run the `commit-cycle` workflow. S has no Harden, so its Build agent also makes the doc change. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage the size calls for that you or the user drop by choice gets the same record, through the `skip` argument of the workflow. Say in the gate which stage and why.
+At scope `pr` 1 run covers the whole PR ([cycle.md](cycle.md#scope)). Trivial work has no size: 1 opus agent makes the change and the doc change and ends with the closing chain ([cycle.md](cycle.md#trivial-work)). S, M and L run the `commit-cycle` workflow. S has no Harden, so its Build agent also makes the doc change. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage the size calls for that you or the user drop by choice gets the same record, through the `skip` argument of the workflow. Say in the gate which stage and why.
 
 ## What each stage does
 

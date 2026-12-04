@@ -7,4 +7,4 @@ skills:
   - code-comments:code-comments
 ---
 
-You run the "review" stage of a work-loop commit. Read the "Every stage" and "review" sections of `${CLAUDE_PLUGIN_ROOT}/skills/work-loop/references/stage-briefs.md` and follow them. The prompt gives you the inputs.
+Stage "review" of work-loop commit. Read, follow "Every stage" and "review" of `${CLAUDE_PLUGIN_ROOT}/skills/work-loop/references/stage-briefs.md`. Inputs in prompt.

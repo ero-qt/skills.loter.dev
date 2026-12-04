@@ -1,7 +1,7 @@
 export const meta = {
   name: 'commit-cycle',
   description: 'Run the agent stages of 1 work-loop commit of size S, M or L, or of a whole PR, and return their ledger records',
-  whenToUse: 'A work-loop commit of size S, M or L at scope commit, or the commit series of a whole PR at scope pr. The driver runs the slice plan, state check, verify, gate and record itself. Trivial work goes by hand.',
+  whenToUse: 'A work-loop commit of size S, M or L at scope commit, or the commit series of a whole PR at scope pr. The driver runs the slice plan, state check, verify, gate and record itself. Trivial work has no size and no run.',
   phases: [
     { title: 'Plan', detail: 'research and plan the commit or the series' },
     { title: 'Build', detail: 'the failing tests first, then the least code that passes, for each commit' },
@@ -14,8 +14,9 @@ export const meta = {
 // args: scope (commit, the default, or pr), subject and size (S, M or L) at scope commit, commits ([{subject, size}]
 // in order) at scope pr, docs (the docs knob: repo, on or off), skip ({<stage>: reason} for each stage the user or the
 // driver drops by choice), spec, houseBrief, briefs (path of stage-briefs.md), ci (commands), base, ui (true when the
-// change touches a UI), models ({review, work}, each {model, effort}) and resumeNotes ({<label or stage>: note} for
-// each agent that stopped).
+// change touches a UI), tests (`affected` narrows the test runs of the writing stages to the touched area, the
+// default runs every CI command), models ({review, work}, each {model, effort}) and resumeNotes ({<label or stage>:
+// note} for each agent that stopped).
 // Returns {status, records, nits}, at scope pr also commits ([{subject, hash}]), plus {stage, reason} on a stop.
 // The driver shows the nits in the gate. The script can't write files, so the driver writes each record to the ledger.
 
@@ -30,6 +31,10 @@ const SIZES = ['S', 'M', 'L']
 const LENSES = { S: ['all'], M: ['all'], L: ['correctness', 'design', 'tests', 'prose'] }
 // The passes of the polish agent of Harden in order, as in its brief. The docs pass is left out at docs off.
 const POLISH = { M: ['style', 'docs'], L: ['simplify', 'style', 'docs'] }
+// Stages whose agents write files and end with the closing chain of their brief.
+const WRITING = ['build', 'harden', 'fix']
+// The first line of every agent prompt. references/cycle.md has the same wording.
+const FOCUS = 'Focus exclusively on work. Send no or very few messages between swaths of tool calls.'
 
 const text = { type: 'string' }
 const flag = { type: 'boolean' }
@@ -62,24 +67,32 @@ const SCHEMAS = {
     staged: list(text),
     docs: list(docEntry),
     commit: text,
+    reason: text,
   }, ['command', 'tests', 'assertion', 'green', 'commands', 'staged']),
   attack: object({
     testsAdded: count,
     bugsFixed: list(object({ test: text, fix: text })),
     survived: list(text),
     green: flag,
-  }),
+    reason: text,
+  }, ['testsAdded', 'bugsFixed', 'survived', 'green']),
   polish: object({
     simplify: object({ cuts: list(object({ what: text, linesBefore: count, linesAfter: count })), checked: text }),
     style: object({ format: count, lint: count, brief: object({ passed: count, total: count }), siblings: list(text) }),
     docs: list(docEntry),
     green: flag,
+    reason: text,
   }, ['style', 'docs', 'green']),
   review: object({
     verdict: text,
     findings: list(object({ severity: { enum: ['bug', 'design', 'prose', 'nit'] }, location: text, finding: text, trigger: text })),
   }),
-  fix: object({ fixed: list(object({ finding: text, change: text })), rebutted: list(object({ finding: text, why: text })), green: flag }),
+  fix: object({
+    fixed: list(object({ finding: text, change: text })),
+    rebutted: list(object({ finding: text, why: text })),
+    green: flag,
+    reason: text,
+  }, ['fixed', 'rebutted', 'green']),
 }
 
 const records = []
@@ -95,6 +108,11 @@ function result(fields) {
 function stop(stage, reason) {
   log(`stopped at ${stage}: ${reason}`)
   return result({ status: 'stopped', stage, reason })
+}
+
+// A writing agent repairs what fails itself and only returns `green: false` when it can't get green, with the reason.
+function reasonSuffix(reply) {
+  return reply.reason ? `: ${reply.reason}` : ''
 }
 
 function record(stage, proof) {
@@ -121,15 +139,20 @@ function seriesLines() {
 // of that stage.
 function inputs(stage, plan, label = stage) {
   const lines = [
-    `Stage: ${stage}. Follow the "Every stage" and "${stage}" sections of ${args.briefs}.`,
+    FOCUS,
+    'Reply: terse full (fragments, no articles, no filler). Repo text: full sentences.',
+    `Stage: ${stage}. Follow "Every stage" and "${stage}" of ${args.briefs}.`,
     scope === 'pr'
-      ? `Scope: pr, with the stages of size ${size}. Commits:\n${seriesLines()}`
+      ? `Scope: pr, stages of size ${size}. Commits:\n${seriesLines()}`
       : `Commit: ${args.subject} (size ${size})`,
     `Spec: ${args.spec}`,
     `House brief: ${args.houseBrief}`,
     `CI commands:\n${args.ci.map((command) => `- ${command}`).join('\n')}`,
     scope === 'pr' ? `Diff: ${args.base}..HEAD` : `Diff base: ${args.base}`,
   ]
+  if (args.tests === 'affected' && WRITING.includes(stage)) {
+    lines.push('Tests: affected')
+  }
   if (plan) {
     lines.push(`Plan:\n${JSON.stringify(plan, null, 2)}`)
   }
@@ -191,7 +214,7 @@ if (unsized !== -1) {
 }
 const size = scope === 'pr' ? SIZES[Math.max(...series.map((commit) => SIZES.indexOf(commit.size)))] : args.size
 if (!Object.hasOwn(STAGES, size)) {
-  return stop('start', `size ${size} doesn't run the commit cycle. Only S, M and L do, trivial work goes by hand`)
+  return stop('start', `size ${size} doesn't run the commit cycle. Only S, M and L do, trivial work has no size and no run`)
 }
 if (Object.hasOwn(skip, 'build')) {
   return stop('start', "build can't be dropped, because nothing would be left to review")
@@ -243,7 +266,7 @@ for (const [index, commit] of builds.entries()) {
     extra.push(`Build commit ${place}: ${commit.subject} (size ${commit.size}). Commit it with that subject.`)
   }
   if (buildMakesDocs) {
-    extra.push(`Docs: ${docs}. ${scope === 'pr' ? 'Each commit of the series gets its own doc change' : 'This run has no Harden stage'}, so also make the doc change by the "docs" part of the "harden" section and return \`docs\`.`)
+    extra.push(`Docs: ${docs}. ${scope === 'pr' ? 'Each commit of series gets own doc change' : 'Run has no Harden stage'}: also make doc change by "docs" part of "harden", return \`docs\`.`)
   }
   const built = await agent([inputs('build', plan, label), ...extra].join('\n\n'), options('build', label))
   if (!built) {
@@ -253,7 +276,7 @@ for (const [index, commit] of builds.entries()) {
     return stop('build', `${which}no test failed first for the planned reason: ${built.tests.join(', ')}`)
   }
   if (!built.green) {
-    return stop('build', `${which}CI commands still fail: ${lastLines(built.commands)}`)
+    return stop('build', `${which}CI commands still fail: ${lastLines(built.commands)}${reasonSuffix(built)}`)
   }
   if (buildMakesDocs && !(built.docs && built.docs.length)) {
     return stop('build', `${which}no docs entry came back`)
@@ -288,7 +311,7 @@ if (runs('harden')) {
     return stop('harden', "the attack agent didn't return")
   }
   if (!attack.green) {
-    return stop('harden', 'CI commands fail after the attack')
+    return stop('harden', `CI commands fail after the attack${reasonSuffix(attack)}`)
   }
   const passes = POLISH[size].filter((pass) => pass !== 'docs' || docs !== 'off')
   const polished = await agent(`${inputs('harden', plan, 'harden:polish')}\n\nPasses: ${passes.join(', ')}\nDocs: ${docs}`,
@@ -297,7 +320,7 @@ if (runs('harden')) {
     return stop('harden', "the polish agent didn't return")
   }
   if (!polished.green) {
-    return stop('harden', 'CI commands fail after the polish')
+    return stop('harden', `CI commands fail after the polish${reasonSuffix(polished)}`)
   }
   if (passes.includes('simplify') && !polished.simplify) {
     return stop('harden', 'the simplify pass returned nothing')
@@ -349,7 +372,7 @@ if (!runs('fix')) {
     return stop('fix', "the agent didn't return")
   }
   if (!fixed.green) {
-    return stop('fix', 'CI commands fail after the fixes')
+    return stop('fix', `CI commands fail after the fixes${reasonSuffix(fixed)}`)
   }
   const judged = fixed.fixed.length + fixed.rebutted.length
   if (judged < aboveNit.length) {
