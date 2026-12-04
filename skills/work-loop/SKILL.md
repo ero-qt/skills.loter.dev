@@ -7,7 +7,7 @@ description: "Use for any coding task on a repository (fix, feature, refactor, r
 
 One change, one fixed path, a gate before every artifact. The size of each commit decides which steps it needs. Don't drop a step because the task looks small, the session is long or a compaction happened.
 
-Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder that holds these skills, one level above the base directory shown when a skill loads. Run Python scripts with `python3` (`python` on Windows).
+Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder with these skills, one level above the base directory shown when a skill loads. Run Python scripts with `python3` (`python` on Windows).
 
 Once loaded, the loop stays on for the rest of the session. After a compaction or a resume, reread this file and any handoff or state notes before the next action. Every reply during loop work shows the current step by its heading and the progress inside it (`step: commit loop, commit 2/4`).
 
