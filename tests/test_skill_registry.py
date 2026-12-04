@@ -50,6 +50,20 @@ class Registry(unittest.TestCase):
 
         self.assertCountEqual(dependencies, [skill for skill in SKILLS if skill != "work-ethic"])
 
+    # work-ethic answers which skill covers what, so its description and its table list every other skill.
+    def test_work_ethic_lists_every_other_skill(self):
+        text = read(os.path.join(SKILLS_DIR, "work-ethic", "SKILL.md"))
+        match = re.search(r"(?m)^description: (.*)$", text)
+        self.assertIsNotNone(match, "work-ethic SKILL.md doesn't have a description line")
+        description = match.group(1) if match else ""
+        table = text.split("## Which skill does what\n", 1)[1].split("\n## ", 1)[0]
+        listed = {row.split("|")[2].strip() for row in table.splitlines() if row.startswith("| ")}
+        for skill in SKILLS:
+            if skill != "work-ethic":
+                with self.subTest(skill=skill):
+                    self.assertIn(skill, description)
+                    self.assertIn(skill, listed)
+
     # A skill that isn't in a released version yet gets its entry under Unreleased, in any wording that starts with its name.
     def test_unreleased_section_names_every_new_skill(self):
         sections = re.split(r"(?m)^## ", read(os.path.join(ROOT, "changelog.md")))
