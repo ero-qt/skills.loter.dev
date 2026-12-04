@@ -139,8 +139,7 @@ Approve? Next: <what comes after> (<n+1>/<m>).
 
 Fixups and scope:
 
-- Amend a wording fix into the commit that introduced the line (check with `git blame`). Present the fixup before committing it. Behavior changes and refactors get their own commits. Never restructure inside a fixup.
-- Split a function that grew past a screen in its own refactor commit before adding to it.
+- Before the PR is open, a fix to a commit of this branch is a fixup of that commit, never a "fix" commit on top. Once the PR is open, fixes go on top unless the user says otherwise. [references/reflow.md](references/reflow.md) has the steps.
 - Keep the diff to what the issue needs. Small related side fixes ride along. Anything bigger becomes an issue draft at the end, unfiled.
 - When the user corrects something, apply the correction to every occurrence in the repo and in the session's open PRs, not just the spot shown.
 
@@ -152,6 +151,7 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 - Judge every finding on its merits. Rebut a wrong but plausible one instead of appeasing it. Real findings go back through the commit loop, test first.
 - When a reviewer flags one site, rerun that criterion over the whole function and diff.
 - A review without a prose reviewer (S, M and the branch review) also runs `prose_check.py --staged` and the commit subject through `--text`. Each hard finding is a finding.
+- Before the PR gate, fold the fixups and propose a reflow when commits only repair earlier ones or their order is hard to follow. Never open the `rebase -i` editor.
 
 ## 8. Pull request
 

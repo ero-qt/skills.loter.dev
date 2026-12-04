@@ -322,6 +322,35 @@ class CommitGuard(unittest.TestCase):
 
         self.assertIsNone(self.guard())
 
+    # A fix before the PR is a fixup of the commit it repairs, and it goes through the same checks.
+    def test_fixup_commit_is_checked_like_any_commit(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_denied(self.guard("git commit --fixup HEAD"), "docs")
+
+    def test_fixup_with_a_ledger_reason_passes_the_docs_check(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("docs", "none: fixup of a1b2c3d, the changelog entry still fits")
+
+        self.assertIsNone(self.guard("git commit --fixup HEAD"))
+
+    # A rebuild of the branch commits each folded commit again on a new HEAD, and the docs reason is written again.
+    def test_reflow_record_passes_the_docs_check_of_a_rebuilt_commit(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("docs", "none: reflow of a1b2c3d")
+
+        self.assertIsNone(self.guard("git commit -C a1b2c3d"))
+        self.assertIsNone(self.guard('git commit --amend -m "Add the export command"'))
+
+    def test_rebuilt_commit_without_a_record_is_denied_at_docs_on(self):
+        self.set_knobs(docs="on")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_denied(self.guard("git commit -C a1b2c3d"), "docs")
+
     def test_ledger_record_without_a_reason_doesnt_count(self):
         self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")

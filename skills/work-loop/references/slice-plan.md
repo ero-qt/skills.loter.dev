@@ -42,5 +42,5 @@ Resume: read this file, then `git log -15`, and go on at the first open item.
 - Put every commit that builds a part before the commit that first uses it. Don't plan a type with no user in the same branch.
 - For a new repo, suggest a readme, a changelog, an agents file, a license and CI once, as the first commit.
 - When the repo doesn't have a test setup, the first commit adds one in the language's standard form (`unittest` or `pytest` for Python, `cargo test` for Rust) and CI to run it.
-- Tick a commit when it's made and add its hash. Add a log line for anything deleted, so the user can get it back.
+- Tick a commit when it's made and add its hash. After a fold, update the hashes. Add a log line for anything deleted, so the user can get it back.
 - A design fork at `autonomy: auto` goes under open decisions and work goes on with the commits that don't depend on it.
