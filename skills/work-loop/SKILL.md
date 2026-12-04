@@ -18,7 +18,7 @@ Sidebars, quick questions and exploration stay flexible. The loop applies once w
 - The gate words are `Go?` and `Approve?`. Whatever the word gates (the read-back, the plan, the full draft, the commit) sits in chat above it, verbatim, never described.
 - Ask a gate in plain chat as the last line of the turn, so the draft above it stays visible.
 - Use the question tool for real choices (an approach, a name, a blocker), with each option self-contained and the recommended one first. Put the reasons in the option descriptions, because text above the question can be hidden.
-- Only an explicit approve or a clear yes opens a gate. It covers only the one item just shown. "ok", "ya", "sure", "in" count as yes when they answer the gate. An acknowledgment ("ah i missed it"), frustration ("do whatever", "fine, whatever"), or approval of the work is not approval of the text. When the user clearly approves mid-thread ("i'm clearly approving this commit right now"), take it.
+- Only an explicit approve or a clear yes opens a gate. It covers only the one item just shown. "ok", "ya", "sure", "in" count as yes when they answer the gate. An acknowledgment ("ah i missed it"), frustration ("do whatever", "fine, whatever"), or approval of the work is not approval of the text. A clear approval mid-thread counts.
 - A correction to a draft opens its gate again. Show the new draft and ask again.
 - Never open, post, edit, commit or push before its gate returns. Never call anything committed, opened or posted before it is. If something went out early, fix it at once and say so.
 - When the user posts in their own name, hand them the text and stop. Never post for them unless told.
@@ -88,7 +88,7 @@ One line with the change as understood and the options in effect (the size and p
 
 ## 2. Research
 
-Research feeds the drafts. Don't post it as a message. Read the code the change touches, its tests and the repo's house style. Verify every factual claim before you state it. [references/stages.md](references/stages.md) has the full list.
+Research feeds the drafts. Don't post it as a message. Read the code the change touches, its tests and the repo's house style. Verify every factual claim before you state it. Before you say something is impossible or not supported, check the installed skills and docs. [references/stages.md](references/stages.md) has the full list.
 
 ## 3. Issue
 
@@ -103,18 +103,18 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 - Name it like the repo's history. Without a precedent: `issue-<N>` for issue work, `issue-<N>/<part>` when the issue will have parts, `<kind>/<slug>` (`fix/`, `feat/`) for work without an issue. Never a PR number and never a number plus a slug.
 - Branch off the default branch. When the change builds on unmerged work, branch off that work and mark the PR as depending on it.
 - Work in the main checkout. Only independent work during a commit cycle goes in another worktree.
-- On someone else's repo, work through the user's fork only: `origin` is the fork, `upstream` is fetch-only with its push URL set to `DISABLED` (`git remote set-url --push upstream DISABLED`). Open PRs with `gh pr create --repo <org>/<repo> --head <user>:<branch>`.
+- On someone else's repo, work through the user's fork only: `origin` is the fork, `upstream` is fetch-only with its push URL set to `DISABLED` (`git remote set-url --push upstream DISABLED`).
 
 ## 5. Prior art and plan
 
 - Check prior art before planning: a sibling in the repo, the library's docs, the user's own earlier attempts and reference repos, one or two known implementations. When a recognized model exists, follow it instead of reinventing beside it. When the repo already has a precedent for this kind of change, follow it without asking the maintainers first.
 - Settle the public API shape before sketching an implementation.
 - Post the plan as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. `Go?`
-- Build only what was asked and what the issue needs. Don't build ahead of the layer you're on. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name.
+- Build only what was asked and what the issue needs. Don't build ahead of the layer you're on. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name. Don't add a limit, guard or refusal the task doesn't strictly need without the user's yes.
 
 ## 6. Commit loop
 
-Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit skips step 1. An S change gets its 1 review on the worked-out diff before the first commit gate, so its findings get fixed before any commit exists. At M and L the commit cycle runs the stages of the size.
+Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit skips step 1. An S change gets its 1 review on the worked-out diff before the first commit gate. At M and L the commit cycle runs the stages of the size.
 
 1. Write one failing test, in its own tool call. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first. Run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails.
 2. Write the least code that passes it, in a separate tool call. The test and the code go into the same commit.

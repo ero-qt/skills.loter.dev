@@ -60,6 +60,9 @@ trivial and S go by hand, with 1 read-only review agent for S. M and L run the `
 - Read the repo's planning or agent docs (`AGENTS.md`, `CLAUDE.md`, decision logs) alongside the code, never instead of it. Notes written down from the user's offhand comments are context, not law. The user's current words win.
 - Measure instead of guessing. One quick test settles a suspected cause faster than reading. Before filing a bug from a symptom, trace the symptom back to its first wrong value. Before claiming something is missing, check whether the code, the disk or the reference already has it.
 - Verify every factual claim (what is merged, released, built, what an API does) before stating it.
+- A package, a platform API or an existing tool beats hand-written code. Search the package registry before you wrap a CLI or write a parser.
+- When you port code, don't copy it. Read every file of the source first and map what depends on what. Then propose the design. A hack doesn't stay just because the source had it. When dropping it changes behavior, ask first.
+- Rebuild outdated build output in full. Don't patch it.
 
 ## End of the branch
 
