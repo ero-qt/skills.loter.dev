@@ -29,6 +29,7 @@ PHRASES = [
     ("issues after-code", "issues", "after-code"),
     ("issues never", "issues", "never"),
     ("narrate milestones", "narrate", "milestones"),
+    ("scope pr", "scope", "pr"),
     ("worktrees parallel", "worktrees", "parallel"),
     ("cleanup auto", "cleanup", "auto"),
     ("trailers off", "trailers", "off"),

@@ -1,6 +1,6 @@
 ---
 name: work-loop
-description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, commits with the failing test first (the commit-cycle workflow at size S, M or L, trivial work by hand), each presented and approved, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments, design-research and terse-replies."
+description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, commits with the failing test first (the commit-cycle workflow at size S, M or L, per commit or once per PR, trivial work by hand), each presented and approved, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments, design-research and terse-replies."
 ---
 
 # Work loop
@@ -26,7 +26,7 @@ Sidebars and quick questions stay flexible. The loop applies once work will end 
 
 ## Size and path
 
-A size is a level of the `commit-cycle` workflow and nothing else: it means 1 run of the workflow from its first stage, even with the work already staged. Never run a size as agents you start yourself and never enter a run in the middle. In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: commit cycle: Build, Review, Fix. Review on <model>, work on <model>.` Pick the first size that fits:
+A size is a level of the `commit-cycle` workflow and nothing else: it means 1 run of the workflow from its first stage, even with the work already staged. Never run a size as agents you start yourself and never enter a run in the middle. In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: commit cycle, scope commit: Build, Review, Fix. Review on <model>, work on <model>.` Pick the first size that fits:
 
 | Size | Rule | Stages |
 |---|---|---|
@@ -36,7 +36,7 @@ A size is a level of the `commit-cycle` workflow and nothing else: it means 1 ru
 
 Trivial work is a change without logic that the compiler, formatter or tests prove: a rename, a version bump, a typo. It goes by hand, without a size, a workflow or a review agent. Its line is `Path: by hand (<reason>).`
 
-Plan and Review run on the strongest model the session offers, at low effort, and the other stages on a cheaper strong model. The `review-model` and `work-model` knobs override. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) how a run goes.
+Plan and Review run on the strongest model the session offers, at low effort, and the other stages on a cheaper strong model. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) how a run goes.
 
 ## Knobs
 
@@ -50,6 +50,7 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 | `narrate` | `silent`, `milestones` | `silent` | `milestones` adds a 1-line note at each step for a user who can't watch the session |
 | `review-model` | a model and an effort | the strongest model, low effort | Plan and review agents, always read-only |
 | `work-model` | a model and an effort | the cheaper strong model | Build, Harden and Fix |
+| `scope` | `commit`, `pr` | `commit` | `pr` runs the commit cycle once for the whole PR, with the stages of its largest size |
 | `worktrees` | `off`, `parallel` | `off` | Independent work while a commit cycle runs goes in another worktree. `off` asks once per repo, `parallel` doesn't ask. |
 | `cleanup` | `ask`, `auto` | `ask` | Whether you ask before you delete a merged branch, locally and on the fork |
 | `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines. Set it when the house brief bans them. |
@@ -120,7 +121,7 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 
 Ground rule for every stage and for work by hand: a change in behavior starts with its failing test. Write the test in its own tool call, run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails. Then write the least code that passes it, in the same commit. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first.
 
-Work the whole change out end to end, then stage and present exactly one commit at a time. A commit with a size runs the commit cycle first. Then, for every commit:
+Work the whole change out end to end, then stage and present exactly one commit at a time. A commit with a size runs the commit cycle first. At scope `pr` the run commits the series itself. Present the whole series at 1 gate after the run (cycle.md). Then, for every commit:
 
 1. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim. Fix every warning in touched files. Write the whole output of each run to a file and read the failures there, never through `tail` or `head`. [references/stages.md](references/stages.md) has the other rules for runs.
 2. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). When a check needs an app or game running and it isn't, ask the user to start it right away.
@@ -184,4 +185,4 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 
 ## Corrections
 
-A correction is a convention from then on. Apply it to every later draft unasked and save it to memory. When the corrected form came from one of these skills (work-loop, repo-writing, code-comments, design-research, terse-replies), edit that skill in the same pass. When the user calls it a personal choice, it goes to memory only. Record the correction in the user's words, never reworded to fit your own mistake.
+A correction is a convention from then on. Apply it to every later draft unasked and save it to memory. When the corrected form came from one of these skills, edit that skill in the same pass. When the user calls it a personal choice, it goes to memory only. Record the correction in the user's words, never reworded to fit your own mistake.

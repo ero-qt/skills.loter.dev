@@ -23,7 +23,7 @@ node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_fi
 | Gate | yes | yes | yes | yes |
 | Record | yes | yes | yes | yes |
 
-Trivial work goes by hand, without a size. You run CI's formatter and linter and make the doc change yourself. S, M and L run the `commit-cycle` workflow. S has no Harden, so its Build agent also makes the doc change. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage the size calls for that you or the user drop by choice gets the same record, through the `skip` argument of the workflow. Say in the gate which stage and why.
+At scope `pr` 1 run covers the whole PR ([cycle.md](cycle.md#scope)). Trivial work goes by hand, without a size. You run CI's formatter and linter and make the doc change yourself. S, M and L run the `commit-cycle` workflow. S has no Harden, so its Build agent also makes the doc change. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage the size calls for that you or the user drop by choice gets the same record, through the `skip` argument of the workflow. Say in the gate which stage and why.
 
 ## What each stage does
 

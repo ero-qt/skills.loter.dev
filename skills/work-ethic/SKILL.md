@@ -55,6 +55,7 @@ The user changes a knob by saying its phrase on a line of its own, like `docs on
 | `issues` | `issues house`, `issues after-code`, `issues never` | work-loop |
 | `narrate` | `narrate silent`, `narrate milestones` | work-loop |
 | `review-model`, `work-model` | `review-model <model> [effort]` | work-loop |
+| `scope` | `scope commit`, `scope pr` | work-loop |
 | `worktrees` | `worktrees off`, `worktrees parallel` | work-loop |
 | `cleanup` | `cleanup ask`, `cleanup auto` | work-loop |
 | `trailers` | `trailers on`, `trailers off` | work-loop |

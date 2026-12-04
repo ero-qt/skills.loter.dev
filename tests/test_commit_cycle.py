@@ -341,6 +341,195 @@ class Stages(unittest.TestCase):
         self.assertNotIn("import order", prompt)
 
 
+SERIES = [
+    {"subject": "Add the config parser", "size": "S"},
+    {"subject": "Merge the user and repo settings", "size": "M"},
+    {"subject": "Print the merged settings", "size": "S"},
+]
+HASHES = ["a1b2c3d", "b2c3d4e", "c3d4e5f"]
+
+
+def pr_replies(**changes):
+    replies = dict(REPLIES)
+    replies["plan"] = dict(PLAN, commits=[dict(commit, files=["config.py"], tests=["test_empty_file"])
+                                          for commit in SERIES])
+    for number, commit in enumerate(HASHES, 1):
+        replies[f"build:{number}"] = dict(REPLIES["build"], commit=commit)
+    replies.update(changes)
+    return replies
+
+
+def run_pr(series=SERIES, replies=None, **changes):
+    return run(replies=pr_replies() if replies is None else replies, scope="pr", commits=series, **changes)
+
+
+@unittest.skipIf(shutil.which("node") is None, "node is not installed")
+class PrScope(unittest.TestCase):
+    def test_commit_scope_is_the_default(self):
+        self.assertEqual(run()["calls"], run(scope="commit")["calls"])
+
+    # Each commit can only be built on the one before it, so Build runs once per commit in order. The rest runs
+    # once on the whole branch.
+    def test_pr_scope_builds_every_commit_in_order(self):
+        output = run_pr()
+
+        self.assertEqual(output["result"]["status"], "done")
+        self.assertEqual(labels(output), ["plan", "build:1", "build:2", "build:3", "harden:attack", "harden:polish",
+                                          "review:all", "fix"])
+
+    def test_pr_scope_runs_the_stages_of_the_largest_size(self):
+        small = run_pr(series=[SERIES[0], SERIES[2]], replies=pr_replies(plan=None))
+        large = run_pr(series=[SERIES[0], dict(SERIES[1], size="L")], replies=pr_replies(**{
+            "plan": dict(PLAN, commits=[{"subject": "a", "size": "S", "files": [], "tests": []},
+                                        {"subject": "b", "size": "L", "files": [], "tests": []}])}))
+
+        self.assertEqual(labels(small), ["build:1", "build:2", "review:all", "fix"])
+        self.assertEqual([label for label in labels(large) if label.startswith("review:")],
+                         ["review:correctness", "review:design", "review:tests", "review:prose"])
+        self.assertIn("simplify", call(large, "harden:polish")["prompt"])
+
+    # The size argument belongs to scope commit, so a pr run reads the sizes of its commits only.
+    def test_pr_scope_ignores_the_size_argument(self):
+        self.assertEqual(run_pr(size="L")["calls"], run_pr(size="S")["calls"])
+
+    def test_pr_scope_needs_its_commits(self):
+        for commits in (None, []):
+            with self.subTest(commits=commits):
+                output = run(scope="pr", commits=commits)
+                self.assertEqual(output["result"]["stage"], "start")
+                self.assertIn("commits", output["result"]["reason"])
+                self.assertEqual(output["calls"], [])
+
+    def test_unknown_scope_stops_before_any_agent(self):
+        output = run(scope="branch")
+
+        self.assertEqual(output["result"]["stage"], "start")
+        self.assertIn("branch", output["result"]["reason"])
+        self.assertEqual(output["calls"], [])
+
+    def test_commit_of_the_series_needs_a_size(self):
+        for size in (None, "trivial"):
+            with self.subTest(size=size):
+                output = run_pr(series=[SERIES[0], dict(SERIES[1], size=size)])
+                self.assertEqual(output["result"]["stage"], "start")
+                self.assertIn("commit 2", output["result"]["reason"])
+                self.assertEqual(output["calls"], [])
+
+    # Build matches the plan entries to the commits by their place, so another number can't work.
+    def test_plan_with_another_number_of_commits_stops_before_build(self):
+        replies = pr_replies(plan=dict(PLAN, commits=pr_replies()["plan"]["commits"][:2]))
+        output = run_pr(replies=replies)
+
+        self.assertEqual(output["result"]["stage"], "plan")
+        self.assertIn("2", output["result"]["reason"])
+        self.assertIn("3", output["result"]["reason"])
+        self.assertEqual(labels(output), ["plan"])
+
+    # The next commit can only be built on a committed one. The driver needs the hash of each commit the run made,
+    # also on a stop.
+    def test_build_that_didnt_commit_stops(self):
+        build = dict(REPLIES["build"])
+        output = run_pr(replies=pr_replies(**{"build:2": build}))
+
+        self.assertEqual(output["result"]["stage"], "build")
+        self.assertTrue(output["result"]["reason"].startswith("build:2: "))
+        self.assertNotIn("build:3", labels(output))
+        self.assertEqual(output["result"]["commits"], [{"subject": SERIES[0]["subject"], "hash": HASHES[0]}])
+
+    # The reason names the commit, so the driver knows which Build to run again.
+    def test_pr_build_stops_name_their_commit(self):
+        for reply in (None, dict(REPLIES["build"], commit=HASHES[1], green=False),
+                      dict(REPLIES["build"], commit=HASHES[1], assertion="")):
+            with self.subTest(reply=reply and {key: reply[key] for key in ("green", "assertion")}):
+                output = run_pr(replies=pr_replies(**{"build:2": reply}))
+                self.assertEqual(output["result"]["stage"], "build")
+                self.assertTrue(output["result"]["reason"].startswith("build:2: "), output["result"]["reason"])
+                self.assertNotIn("build:3", labels(output))
+
+    def test_pr_build_records_have_the_commit(self):
+        builds = [record["proof"] for record in run_pr()["result"]["records"] if record["stage"] == "build"]
+
+        self.assertEqual(len(builds), 3)
+        self.assertEqual(builds[0], "1/3 a1b2c3d fails: test_empty_file: expected {} but was None; "
+                                    "passes: OK; All checks passed!")
+
+    def test_build_prompt_names_its_commit(self):
+        prompt = call(run_pr(), "build:2")["prompt"]
+
+        self.assertIn("2/3: Merge the user and repo settings (size M)", prompt)
+        self.assertIn("a1b2c3d", prompt)
+
+    def test_later_stages_get_the_hashes_and_the_branch_diff(self):
+        output = run_pr()
+
+        for label in ["harden:attack", "harden:polish", "review:all", "fix"]:
+            with self.subTest(label=label):
+                prompt = call(output, label)["prompt"]
+                self.assertIn("main..HEAD", prompt)
+                for commit in HASHES:
+                    self.assertIn(commit, prompt)
+
+    # Each commit of the series gets its own doc change, also when a Harden stage runs after the last one.
+    def test_pr_build_makes_the_docs_of_its_commit(self):
+        output = run_pr()
+
+        for number in (1, 2, 3):
+            with self.subTest(commit=number):
+                self.assertIn("return `docs`", call(output, f"build:{number}")["prompt"])
+        docs = [record["proof"] for record in output["result"]["records"] if record["stage"] == "docs"]
+        self.assertEqual(docs, ["1/3 CHANGELOG.md +1 line", "2/3 CHANGELOG.md +1 line", "3/3 CHANGELOG.md +1 line",
+                                "CHANGELOG.md +1, README.md none: internal"])
+
+    def test_resume_note_for_1_commit_leaves_the_others_alone(self):
+        plain = run_pr()["calls"]
+        resumed = run_pr(resumeNotes={"build:2": "the parser test is already written"})["calls"]
+
+        for before, after in zip(plain, resumed):
+            if after["label"] == "build:2":
+                self.assertIn("the parser test is already written", after["prompt"])
+            else:
+                self.assertEqual(before["prompt"], after["prompt"])
+
+    def test_pr_run_returns_its_commits(self):
+        commits = run_pr()["result"]["commits"]
+
+        self.assertEqual(commits, [{"subject": commit["subject"], "hash": sha} for commit, sha in zip(SERIES, HASHES)])
+
+    def test_commit_run_returns_no_commits(self):
+        self.assertNotIn("commits", run()["result"])
+
+    # At scope commit the run hands the change back staged, and the driver commits it after the gate.
+    def test_commit_scope_build_doesnt_commit(self):
+        for size in ("S", "M", "L"):
+            with self.subTest(size=size):
+                output = run(size=size)
+                self.assertNotIn("Commit it", call(output, "build")["prompt"])
+                self.assertNotIn("commit", call(output, "build")["schema"]["required"])
+
+    def test_pr_scope_at_docs_off_builds_without_docs(self):
+        output = run_pr(docs="off", replies=pr_replies(**{"harden:polish": dict(REPLIES["harden:polish"], docs=[])}))
+
+        self.assertEqual(output["result"]["status"], "done")
+        for number in (1, 2, 3):
+            with self.subTest(commit=number):
+                self.assertNotIn("return `docs`", call(output, f"build:{number}")["prompt"])
+        self.assertNotIn("docs", stages(output))
+
+    def test_plan_without_commits_stops_before_build(self):
+        output = run_pr(replies=pr_replies(plan=PLAN))
+
+        self.assertEqual(output["result"]["stage"], "plan")
+        self.assertEqual(labels(output), ["plan"])
+
+    # A note for 1 agent is more precise than a note for its whole stage, so it wins.
+    def test_note_for_the_label_wins_over_the_note_for_the_stage(self):
+        output = run_pr(resumeNotes={"build": "every commit has its test", "build:2": "the parser test is written"})
+
+        self.assertIn("Resume note: the parser test is written", call(output, "build:2")["prompt"])
+        self.assertNotIn("every commit has its test", call(output, "build:2")["prompt"])
+        self.assertIn("Resume note: every commit has its test", call(output, "build:3")["prompt"])
+
+
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
 class Records(unittest.TestCase):
     # The failure line comes word for word, so the record shows the test failed before the code existed.
@@ -662,6 +851,7 @@ class Resume(unittest.TestCase):
 
         self.assertEqual(meta["name"], "commit-cycle")
         self.assertIn("S, M or L", meta["description"])
+        self.assertIn("whole PR", meta["description"])
 
 
 class Marketplace(unittest.TestCase):

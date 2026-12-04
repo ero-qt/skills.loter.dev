@@ -15,10 +15,11 @@ The driver passes every stage agent these inputs:
 Rules for every stage:
 
 - A change in behavior starts with its failing test (`<skills>/work-loop/SKILL.md` §7).
-- Don't commit, push, tag or delete anything and don't touch a remote.
+- Don't push, tag or delete anything and don't touch a remote. Commit only in a run of scope `pr`, where your section tells you to.
+- At scope `pr` the diff is the whole branch, `<base>..HEAD`. Find the commit a repair belongs to with `git blame` on the changed lines and commit the repair with `git commit --fixup <sha>`. The rules are in [reflow.md](reflow.md).
 - Stage only by explicit path. Never `git add -A`, `git add .` or `git commit -a`.
 - Run each CI command as given into its own log file and read the log. Don't start any other long process.
-- Write repo text by repo-writing and code by code-comments. Run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` after you stage text. `<skills>` is the folder above the `work-loop` folder of this file.
+- Write repo text by repo-writing and code by code-comments. Run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` after you stage text. At scope `pr` run it before each commit, and check work that is already committed by piping its added lines in: `git diff <base>..HEAD | sed -n 's/^+//p' | python3 <skills>/repo-writing/scripts/prose_check.py`. `<skills>` is the folder above the `work-loop` folder of this file.
 - When the prompt has a resume note, the tree already has part of this stage's work from a run that stopped. Read it, keep what's right and finish the stage.
 - Return only the fields the stage asks for. The driver writes the ledger record from them.
 
@@ -33,6 +34,8 @@ Research the change and plan it before any code exists. The plan agent also has 
 
 Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks`, `docs` (the changelog, readme, agents file or package metadata the change affects, empty when none), `research` (each with `source`, `date` and `finding`) and `angles` (where the change most likely breaks, for the attack of Harden, empty when none). The research list is never empty, and "searched X, didn't find anything" counts as an entry.
 
+At scope `pr` the prompt lists the commits of the series. Plan every commit and also return `commits`, 1 entry per commit in the same order, each with `subject`, `size`, `files` and `tests`.
+
 ## build
 
 Write the failing tests of the plan first, then the least code that makes them pass.
@@ -43,9 +46,11 @@ Write the failing tests of the plan first, then the least code that makes them p
 4. Write the least code that makes the tests pass. Change only what the plan lists. Don't add an option, a helper or a check that the plan and the tests don't call for.
 5. Run every CI command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
 6. Stage the changed files by path.
-7. When the prompt has a `Docs:` line, the run has no Harden stage. Then also make the doc change by the "docs" part of `## harden`, because the reviewers read the docs too.
+7. When the prompt has a `Docs:` line, also make the doc change by the "docs" part of `## harden`. The line comes when the run has no Harden stage, so the reviewers see the docs, and at scope `pr`, so each commit has its own doc change.
 
-Return `command`, `tests`, `assertion` (the failure line from the log of step 2, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`), `green` (true when every command passed), `commands` (each with `command` and `lastLine`), `staged` (the paths). When you made the doc change of step 7, also return `docs`, 1 entry per file you checked, with `file` and either `change` or `none` with the reason.
+At scope `pr` you build 1 commit of the series on top of the ones before it. At `docs on`, when the commit doesn't have a doc to change, write the reason first with `node <skills>/work-loop/scripts/ledger.js add docs "none: <reason>"`. Then commit with the subject from the prompt, through a plain `git commit -m`.
+
+Return `command`, `tests`, `assertion` (the failure line from the log of step 2, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`), `green` (true when every command passed), `commands` (each with `command` and `lastLine`), `staged` (the paths). When you made the doc change of step 7, also return `docs`, 1 entry per file you checked, with `file` and either `change` or `none` with the reason. At scope `pr` also return `commit`, the short hash.
 
 ## harden
 
@@ -109,7 +114,7 @@ The prompt has the docs knob. Check whether the repo wants docs in the same comm
 
 ## review
 
-Review the staged diff and change nothing. Don't edit or stage anything and don't run anything that writes files or takes long. You only get the diff, the spec and the plan, not the chat.
+Review the staged diff and change nothing. Don't edit or stage anything and don't run anything that writes files or takes long. You only get the diff, the spec and the plan, not the chat. At scope `pr` the prompt lists the commits of the branch, and each of their subjects counts as a commit subject.
 
 The prompt names your lens:
 
@@ -117,7 +122,7 @@ The prompt names your lens:
 - `design`: design and reuse. Work through "Design", "Reuse" and "Shape" of the checklist.
 - `tests`: whether the tests prove the claims and the run proves the tests. Work through "Claims" and "Verification" of the checklist.
 - `prose`: every added comment, name, message, doc line and the commit subject, by repo-writing and code-comments. Work through "Prose" of the checklist.
-- `all`: every item of [review-checklist.md](review-checklist.md). Also run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` and the commit subject through its `--text` option. Each hard finding is a `prose` finding.
+- `all`: every item of [review-checklist.md](review-checklist.md). Also run the prose check of "Every stage" and each commit subject through its `--text` option. Each hard finding is a `prose` finding.
 
 Return `verdict` (1 line) and `findings`, each with `severity` (`bug`, `design`, `prose` or `nit`), `location`, `finding` and `trigger` (the input or line that shows it).
 

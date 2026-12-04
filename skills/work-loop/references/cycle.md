@@ -6,13 +6,26 @@ How the stages of [stages.md](stages.md) run, who writes their records and how a
 
 You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. Stage agents run the rest: Plan, Build, Harden, Review and Fix, as far as the size has them. They only ever start through the workflow, never as agents you send yourself. [stage-briefs.md](stage-briefs.md) has the brief of each one.
 
-Start 1 run of the plugin's `commit-cycle` workflow per S, M or L commit, as `/work-loop:commit-cycle`, always from its first stage. Pass it `subject`, `size`, `docs` (the knob), `skip` (each stage dropped by choice, with the reason), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI) and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate. A stop also returns the `stage` and the `reason`. It stops at once for trivial work.
+Start 1 run of the plugin's `commit-cycle` workflow per S, M or L commit, as `/work-loop:commit-cycle`, always from its first stage. At scope `pr` 1 run covers the whole PR instead ([Scope](#scope)). Pass it `scope`, `subject` and `size` (or `commits` at scope `pr`), `docs` (the knob), `skip` (each stage dropped by choice, with the reason), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI) and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate, at scope `pr` also the `commits` with their hashes. A stop also returns the `stage` and the `reason`. It stops at once for trivial work.
 
 A session without the Workflow tool can't run a size. Tell the user in the read-back and ask them to turn workflows on, or to let the work go by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review.
 
 The path line of the read-back has the model of each role. Rank the models by what the session tells you about them, like the model list of the agent tool or the user's notes. When you can't tell which model is the strongest, run every role on the session's own model and say so in the path line. Pass each agent its model by name. Plan and review agents are always read-only.
 
 The size and path line of the read-back is the yes for the stage agents of each commit, so don't ask again per commit.
+
+## Scope
+
+The `scope` knob picks what 1 run covers: `commit` (the default) or `pr`, the whole PR. The user can pick the other scope for 1 PR when they answer the `Go?` of the PR plan. That choice isn't written to the knobs file. The path line of the read-back has the scope.
+
+1. Write the PR plan of SKILL.md §6 as always and get its `Go?`, which also covers the local commits of the run.
+2. Start 1 run with `scope: "pr"` and `commits`, the series in order, each with `subject` and `size`. The run takes the stages and reviewers of the largest size in the series and doesn't read `size`.
+3. Plan, when the run has it, returns 1 entry per commit. Build runs once per commit in order, as `build:1`, `build:2` and so on. Each Build agent writes the failing test first, then the code and the doc change of its commit, and commits it.
+4. Harden, Review and Fix run once on `<base>..HEAD`. Harden and Fix commit each repair as a fixup of the commit it repairs.
+5. After the run, fold the fixups by [reflow.md](reflow.md). The branch isn't pushed yet, so the fold doesn't need a gate.
+6. When the fold gave the commits new hashes, put them in place of the ones the run returned, in the order of the series. Write 1 `build` and 1 `commit` record per commit. Then show the whole series at 1 gate, 1 line per commit. When the user corrects a commit, make a fixup, fold it and show the gate again.
+
+Skip the branch review of SKILL.md §8 after a run of scope `pr`, because the Review of the run already read the whole branch. A commit that can't have a failing test, like a rename, a move or a change to docs alone, stops Build. Do it by hand before or after the run, or run that series at scope `commit`. An agent's commit waits for the passphrase when commits are signed, and never goes unsigned. When signing is on and the user is away, start the run at scope `commit` instead.
 
 ## Records
 
@@ -42,4 +55,4 @@ Claude Code asks before the Write and Edit tools or a shell redirect change a fi
 
 ## Cost
 
-An L commit runs up to 9 agents, an M commit up to 6 and an S commit up to 3.
+An L commit runs up to 9 agents, an M commit up to 6 and an S commit up to 3. A run of scope `pr` runs 1 Build agent per commit.

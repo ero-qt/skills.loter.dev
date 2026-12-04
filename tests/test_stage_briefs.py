@@ -139,6 +139,10 @@ class SizesAndTheWorkflow(unittest.TestCase):
         self.assertNotIn("Without the workflow", read(os.path.join(REFERENCES, "stage-briefs.md")))
         self.assertNotIn("fix agent", read(os.path.join(REFERENCES, "reflow.md")))
 
+    # A run of scope pr covers a whole PR, and the driver needs the steps around it in 1 place.
+    def test_cycle_has_the_scope_section(self):
+        self.assertIn("\n## Scope\n", read(os.path.join(REFERENCES, "cycle.md")))
+
     # A size is a level of the workflow, so naming one starts a run at its first stage and never the agents alone.
     def test_size_starts_the_workflow_at_its_first_stage(self):
         size_and_path = section(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path")
@@ -172,6 +176,25 @@ class SizesAndTheWorkflow(unittest.TestCase):
         plan = section(read(os.path.join(WORK_LOOP, "SKILL.md")), "6. PR plan")
 
         self.assertRegex(plan, r"package[^\n]*\(design-research §2\)")
+
+    # The read-back says what 1 run covers, so the user sees a run of the whole PR before it starts.
+    def test_path_line_has_the_scope(self):
+        self.assertRegex(section(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path"), r"Path: [^`\n]*scope commit")
+        self.assertRegex(section(read(os.path.join(REFERENCES, "cycle.md")), "Scope"), r"path line[^\n]*scope")
+
+    # Each stage agent only reads its own section and "Every stage", so each one that works differently at scope pr
+    # has its part there. Harden and Fix only need the fixup rule of "Every stage".
+    def test_briefs_have_their_scope_pr_parts(self):
+        briefs = read(os.path.join(REFERENCES, "stage-briefs.md"))
+
+        for stage in ["plan", "build", "review"]:
+            with self.subTest(stage=stage):
+                self.assertIn("scope `pr`", section(briefs, stage))
+        self.assertIn("`commit`", section(briefs, "build").split("\nReturn ", 1)[1])
+        for term in ["--fixup", "<base>..HEAD", "git blame"]:
+            with self.subTest(term=term):
+                self.assertIn(term, section(briefs, "Every stage"))
+        self.assertEqual(briefs.count("--fixup"), 1)
 
     # Trivial work goes by hand and has no size, so the size table only has the levels of the workflow.
     def test_size_table_has_no_trivial_row(self):

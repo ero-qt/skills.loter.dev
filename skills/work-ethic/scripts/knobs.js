@@ -39,6 +39,7 @@ const KNOBS = {
     narrate: { values: ['silent', 'milestones'], default: 'silent' },
     'review-model': { default: 'strongest model, low effort' },
     'work-model': { default: 'cheaper strong model' },
+    scope: { values: ['commit', 'pr'], default: 'commit' },
     worktrees: { values: ['off', 'parallel'], default: 'off' },
     cleanup: { values: ['ask', 'auto'], default: 'ask' },
     trailers: { values: ['on', 'off'], default: 'on' },
