@@ -95,7 +95,7 @@ Research feeds the drafts. Don't post it as a message. Read the code the change 
 Follow the `issues` knob. At `house`, skip this step on repos that don't use issues. Ask in the read-back when you can't tell (no history, issues unreadable). `after-code` files the issue once the code works, before the PR. `never` skips it.
 
 - File only a confirmed cause. A theory gets said as a theory in chat, not filed.
-- Draft with repo-writing and show it the way repo-writing §11 shows every draft. `Approve?` On approve, `gh issue create --repo <owner/repo> --title "..." --body-file -` with the body on stdin, once. Keep the number.
+- Draft with repo-writing and show it the way repo-writing §12 shows every draft. `Approve?` On approve, `gh issue create --repo <owner/repo> --title "..." --body-file -` with the body on stdin, once. Keep the number.
 - Don't split work into many tiny issues. A small side fix rides along in a related PR without its own issue.
 
 ## 4. Branch
@@ -156,7 +156,7 @@ Run it before every PR, also at `autonomy: auto`. Skip it only when the user tel
 
 ## 8. Pull request
 
-- Draft with repo-writing and show it the way repo-writing §11 shows every draft: label line, title in inline code, body in a 4-backtick fence. `Approve?`
+- Draft with repo-writing and show it the way repo-writing §12 shows every draft: label line, title in inline code, body in a 4-backtick fence. `Approve?`
 - On approve, run it once: `gh pr create --repo <owner/repo> --head <user>:<branch> --base <base> --title "..." --body-file -` with the body on stdin. A stacked PR gets `--base` set to the branch it depends on.
 - At `trailers: off`, `git log --format=%B <base>..HEAD | grep -ci co-authored-by` must print `0` before a push.
 - Report: the PR link and what it does, a table of the commits, the state, then `Next: say done when merged.`
