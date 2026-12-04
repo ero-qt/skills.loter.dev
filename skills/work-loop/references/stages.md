@@ -15,7 +15,7 @@ node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_fi
 | Slice plan (once per branch) | | | | yes |
 | State check | yes | yes | yes | yes |
 | Plan and research | | | agent | agent, in depth |
-| Build | yes | yes | yes | yes |
+| Build | yes | agent, also the docs | agent | agent |
 | Harden | | | attack, style, docs | attack, simplify, style, docs |
 | Review | | 1 agent | 1 agent | 4 agents |
 | Fix | | if findings | if findings | if findings |
@@ -23,7 +23,7 @@ node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_fi
 | Gate | yes | yes | yes | yes |
 | Record | yes | yes | yes | yes |
 
-trivial and S go by hand. You run CI's formatter and linter and make the doc change yourself. S also gets 1 read-only review agent. M and L run the `commit-cycle` workflow. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage the size calls for that you or the user drop by choice gets the same record. Say in the gate which stage and why.
+trivial work goes by hand: you run CI's formatter and linter and make the doc change yourself. S, M and L run the `commit-cycle` workflow. S has no Harden, so its Build agent also makes the doc change. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage the size calls for that you or the user drop by choice gets the same record, through the `skip` argument of the workflow. Say in the gate which stage and why.
 
 ## What each stage does
 
@@ -54,7 +54,7 @@ The slice plan lets the branch review of SKILL.md find what a review of 1 commit
 
 ## A stretch on auto
 
-`autonomy: auto` skips the commit gate and the yes before the review agents. The review itself still runs. Everything else stays: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
+`autonomy: auto` skips the commit gate. The review itself still runs. Everything else stays: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
 
 - The permissions and safety rules of SKILL.md still apply: no downloads, installs, deletes, force pushes or posts in the user's name without a yes.
 - A design fork, an unreadable failure or a reserved decision stops only that item. Write it in the plan file for the user and go on with independent work. A public API break counts as a design fork.

@@ -6,8 +6,8 @@ Each section is the brief of 1 stage agent. The `commit-cycle` workflow starts t
 
 The driver passes every stage agent these inputs:
 
-- The commit subject and its size, M or L.
-- The spec: the task in the user's words or the path of the issue or plan it comes from.
+- The commit subject and its size, S, M or L.
+- The spec: the task in the user's words or the path of the issue or plan it comes from. In an S run the spec takes the place of the plan.
 - The path of the house brief. Read it before anything else and follow every line of it.
 - The commit plan, once the plan stage or the driver has one.
 - The CI commands word for word and the base the diff starts from.
@@ -42,8 +42,9 @@ Write the failing tests of the plan first, then the least code that makes them p
 4. Write the least code that makes the tests pass. Change only what the plan lists. Don't add an option, a helper or a check that the plan and the tests don't call for.
 5. Run every CI command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
 6. Stage the changed files by path.
+7. When the prompt has a `Docs:` line, the run has no Harden stage. Then also make the doc change by the "docs" part of `## harden`, because the reviewers read the docs too.
 
-Return `command`, `tests`, `assertion` (the failure line from the log of step 2, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`), `green` (true when every command passed), `commands` (each with `command` and `lastLine`) and `staged` (the paths).
+Return `command`, `tests`, `assertion` (the failure line from the log of step 2, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`), `green` (true when every command passed), `commands` (each with `command` and `lastLine`), `staged` (the paths). When you made the doc change of step 7, also return `docs`, 1 entry per file you checked, with `file` and either `change` or `none` with the reason.
 
 ## harden
 

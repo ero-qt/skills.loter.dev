@@ -47,7 +47,8 @@ REPLIES = {
               "assertion": "test_empty_file: expected {} but was None",
               "green": True, "staged": ["config.py", "tests/test_config.py"],
               "commands": [{"command": "python3 -m unittest", "lastLine": "OK"},
-                           {"command": "ruff check .", "lastLine": "All checks passed!"}]},
+                           {"command": "ruff check .", "lastLine": "All checks passed!"}],
+              "docs": [{"file": "CHANGELOG.md", "change": "+1 line"}]},
     "harden:attack": {"testsAdded": 4, "bugsFixed": [{"test": "test_bom", "fix": "strip the BOM"}],
                       "survived": ["a 1 GB file", "a file with CRLF line endings"], "green": True},
     "harden:polish": {"simplify": {"cuts": [{"what": "inlined read_text helper", "linesBefore": 12, "linesAfter": 3}],
@@ -192,13 +193,95 @@ class Stages(unittest.TestCase):
         self.assertIn("Passes: simplify, style, docs\n", call(output, "harden:polish")["prompt"])
         self.assertIn("docs", stages(output))
 
-    # S and trivial commits go by hand, so the script stops before it starts an agent.
-    def test_S_and_trivial_stop_before_any_agent(self):
-        for size in ("S", "trivial"):
+    # S has no plan and no Harden, so its 1 reviewer sees the change and the doc change of Build.
+    def test_S_runs_build_1_review_and_fix(self):
+        output = run(size="S")
+
+        self.assertEqual(output["result"]["status"], "done")
+        self.assertEqual(labels(output), ["build", "review:all", "fix"])
+        self.assertEqual(stages(output), ["build", "docs", "review", "fix"])
+
+    # Trivial work goes by hand, so the script stops before it starts an agent.
+    def test_trivial_stops_before_any_agent(self):
+        output = run(size="trivial")
+
+        self.assertEqual(output["result"]["status"], "stopped")
+        self.assertIn("by hand", output["result"]["reason"])
+        self.assertEqual(output["calls"], [])
+
+    def test_S_build_gets_no_plan_and_makes_the_docs(self):
+        output = run(size="S")
+        prompt = call(output, "build")["prompt"]
+
+        self.assertNotIn("Plan:", prompt)
+        self.assertIn("no Harden stage", prompt)
+        self.assertEqual(proof(output, "docs"), "CHANGELOG.md +1 line")
+
+    def test_S_build_without_a_docs_entry_stops(self):
+        output = run(size="S", replies=replies_with(build=dict(REPLIES["build"], docs=[])))
+
+        self.assertEqual(output["result"]["stage"], "build")
+        self.assertIn("docs", output["result"]["reason"])
+        self.assertNotIn("review:all", labels(output))
+
+    def test_S_at_docs_off_writes_no_docs_record(self):
+        output = run(size="S", docs="off")
+
+        self.assertNotIn("no Harden stage", call(output, "build")["prompt"])
+        self.assertNotIn("docs", stages(output))
+
+    # Build only makes the docs when no Harden stage runs after it.
+    def test_build_of_M_and_L_leaves_the_docs_to_harden(self):
+        for size in ("M", "L"):
             with self.subTest(size=size):
                 output = run(size=size)
-                self.assertEqual(output["result"]["status"], "stopped")
-                self.assertIn("by hand", output["result"]["reason"])
+                self.assertNotIn("no Harden stage", call(output, "build")["prompt"])
+                self.assertEqual(proof(output, "docs"), "CHANGELOG.md +1, README.md none: internal")
+
+    # A stage dropped by choice starts no agent and gets a skip record with the driver's reason.
+    def test_stage_dropped_by_choice_gets_a_skip_record_and_no_agent(self):
+        output = run(size="S", skip={"review": "the user asked"})
+
+        self.assertEqual(output["result"]["status"], "done")
+        self.assertEqual(labels(output), ["build"])
+        self.assertEqual(skips(output), ["review: the user asked", "fix: no review"])
+
+    def test_dropped_harden_and_plan_start_no_agent(self):
+        output = run(size="M", skip={"plan": "the issue has the plan", "harden": "the user asked"})
+
+        self.assertEqual(labels(output), ["build", "review:all", "fix"])
+        self.assertEqual(skips(output), ["plan: the issue has the plan", "harden: the user asked"])
+        self.assertIn("no Harden stage", call(output, "build")["prompt"])
+
+    def test_dropped_fix_gets_a_skip_record_and_no_agent(self):
+        output = run(size="M", skip={"fix": "the user fixes it"})
+
+        self.assertEqual(output["result"]["status"], "done")
+        self.assertNotIn("fix", labels(output))
+        self.assertEqual(skips(output), ["fix: the user fixes it"])
+
+    # Without Build nothing would be left to review.
+    def test_build_cant_be_dropped(self):
+        output = run(size="S", skip={"build": "already done"})
+
+        self.assertEqual(output["result"]["status"], "stopped")
+        self.assertEqual(output["result"]["stage"], "start")
+        self.assertEqual(output["calls"], [])
+
+    def test_skip_of_a_stage_outside_the_size_stops(self):
+        output = run(size="S", skip={"harden": "the user asked"})
+
+        self.assertEqual(output["result"]["stage"], "start")
+        self.assertIn("harden", output["result"]["reason"])
+        self.assertEqual(output["calls"], [])
+
+    # A replaced stage name would drop nothing, so the run stops instead of leaving the stage in without a word.
+    def test_skip_of_a_replaced_stage_stops(self):
+        for stage in ("red", "implement", "adversarial", "docs", "simplify", "style"):
+            with self.subTest(stage=stage):
+                output = run(skip={stage: "the user asked"})
+                self.assertEqual(output["result"]["stage"], "start")
+                self.assertIn(stage, output["result"]["reason"])
                 self.assertEqual(output["calls"], [])
 
     # A stage with nothing to do starts no agent and only gets a skip record with the reason.
@@ -209,7 +292,7 @@ class Stages(unittest.TestCase):
             "review:all": {"verdict": "clean", "findings": [
                 {"severity": "nit", "location": "config.py:1", "finding": "import order", "trigger": "line 1"}]},
         })
-        for size in ("M", "L"):
+        for size in ("S", "M", "L"):
             with self.subTest(size=size):
                 output = run(size=size, replies=replies)
                 self.assertNotIn("fix", labels(output))
@@ -397,12 +480,27 @@ class Stops(unittest.TestCase):
 
     # Plan and review agents always get their model by name, so a missing review model stops before any agent starts.
     def test_missing_review_model_stops_before_any_agent(self):
-        for size in ("M", "L"):
+        for size in ("S", "M", "L"):
             with self.subTest(size=size):
                 output = run(size=size, models={"work": {"model": "work-model"}})
                 self.assertEqual(output["result"]["status"], "stopped")
                 self.assertIn("review model", output["result"]["reason"])
                 self.assertEqual(output["calls"], [])
+
+    # Only plan and review agents run on the review model, so a run without them doesn't need it.
+    def test_run_without_plan_and_review_doesnt_need_the_review_model(self):
+        output = run(size="S", skip={"review": "the user asked"}, models={"work": {"model": "work-model"}})
+
+        self.assertEqual(output["result"]["status"], "done")
+        self.assertEqual(labels(output), ["build"])
+
+    # Plan runs on the review model too, so dropping only the review still needs it.
+    def test_dropped_review_still_needs_the_review_model_for_the_plan(self):
+        output = run(size="M", skip={"review": "the user asked"}, models={"work": {"model": "work-model"}})
+
+        self.assertEqual(output["result"]["stage"], "start")
+        self.assertIn("review model", output["result"]["reason"])
+        self.assertEqual(output["calls"], [])
 
     # Without a work model the work stages run on the session's model.
     def test_missing_work_model_runs_the_work_on_the_session_model(self):
@@ -563,7 +661,7 @@ class Resume(unittest.TestCase):
         meta = run()["meta"]
 
         self.assertEqual(meta["name"], "commit-cycle")
-        self.assertTrue(meta["description"])
+        self.assertIn("S, M or L", meta["description"])
 
 
 class Marketplace(unittest.TestCase):

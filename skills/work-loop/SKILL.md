@@ -22,16 +22,16 @@ Sidebars and quick questions stay flexible. The loop applies once work will end 
 - A correction to a draft opens its gate again. Show the new draft and ask again.
 - Never open, post, edit, commit or push before its gate returns. Never call anything committed, opened or posted before it is. If something went out early, fix it at once and say so.
 - When the user posts in their own name, hand them the text and stop. Never post for them unless told.
-- At `autonomy: auto`, commit once your own checks pass and start the review agents the size calls for, without asking. Pushes, PRs, comments, tags and deletes outside the repo still need their gate unless the user okayed them up front. Auto mode ends when another repo, a branch you didn't create for this work or a new task starts: say `auto ended` in 1 line and gate again. [references/stages.md](references/stages.md) has the rules for a stretch on auto.
+- At `autonomy: auto`, commit once your own checks pass, without asking. Pushes, PRs, comments, tags and deletes outside the repo still need their gate unless the user okayed them up front. Auto mode ends when another repo, a branch you didn't create for this work or a new task starts: say `auto ended` in 1 line and gate again. [references/stages.md](references/stages.md) has the rules for a stretch on auto.
 
 ## Size and path
 
-In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: by hand, test first, 1 read-only review on <model>.` In a plan of several commits, each commit has its own size. Pick the first size that fits:
+In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: commit cycle: Build, Review, Fix. Review on <model>, work on <model>.` In a plan of several commits, each commit has its own size. Pick the first size that fits:
 
 | Size | Rule | Path |
 |---|---|---|
 | trivial | No logic changes. The compiler, formatter or tests prove it: rename, version bump, typo, tiny mechanical diff. | By hand. No review agent, no workflow. |
-| S | 1 behavior, no new public name, about 50 changed lines or fewer | By hand: test first, then 1 read-only review and a fix round |
+| S | 1 behavior, no new public name, about 50 changed lines or fewer | Commit cycle: Build, Review (1 reviewer), Fix |
 | M | Several behaviors, a new type that isn't public or a change to the public surface | Commit cycle: Plan, Build, Harden, Review (1 reviewer), Fix |
 | L | New feature, new public type, new dependency, new tool or more than about 300 lines | Commit cycle: Plan in depth, Build, Harden, Review (4 reviewers), Fix |
 
@@ -116,7 +116,7 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 
 ## 7. Commit loop
 
-Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit skips step 1. An S change gets its 1 review on the worked-out diff before the first commit gate. At M and L the commit cycle runs the stages of the size.
+Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit skips step 1. At S, M and L the commit cycle runs the stages of the size.
 
 1. Write one failing test, in its own tool call. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first. Run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails.
 2. Write the least code that passes it, in a separate tool call. The test and the code go into the same commit.
@@ -152,7 +152,7 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 - The reviewer is one read-only agent with no chat context. Give it the issue text, the full diff against the base, the test command and any slice plan. Tell it not to edit anything or start long processes. Have it work through [references/review-checklist.md](references/review-checklist.md) and return a verdict line and a table of severity, location, finding and the input that shows it.
 - Judge every finding on its merits. Fix every real finding, test first, and rebut a wrong finding with the reason. A finding becomes a follow-up only when the user says so. Show the nits in the gate and fix them only when the user says so.
 - When a reviewer flags one site, rerun that criterion over the whole function and diff.
-- A review without a prose reviewer (S, M and the branch review) also runs `prose_check.py --staged` and the commit subject through `--text`. Each hard finding is a finding.
+- The branch review also runs `prose_check.py --staged` and the commit subject through `--text`. Each hard finding is a finding.
 - Before the PR gate, fold the fixups and propose a reflow when commits only repair earlier ones or their order is hard to follow. Never open the `rebase -i` editor.
 
 ## 9. Pull request

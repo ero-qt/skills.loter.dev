@@ -140,6 +140,24 @@ class Sync(unittest.TestCase):
             with self.subTest(size=size):
                 self.assertEqual(int(cost[size]), agents)
 
+    # The size columns of the stage table and the workflow are 2 sources of truth for the agent stages of each size.
+    # The by hand column has no agent stage, because work by hand starts no agent.
+    def test_stage_table_matches_the_workflow(self):
+        stages, lenses = workflow_sizes()
+        rows = [line.split("|")[1:-1] for line in section(read(os.path.join(REFERENCES, "stages.md")), "Stages per size").splitlines()
+                if line.startswith("| ") and not line.startswith("| Stage")]
+        header = ["by hand", "S", "M", "L"]
+        for column, size in enumerate(header, 1):
+            agent_rows = [(STAGES[re.sub(r" \(.*\)$", "", row[0].strip())], row[column].strip()) for row in rows
+                          if STAGES[re.sub(r" \(.*\)$", "", row[0].strip())] and row[column].strip()]
+            with self.subTest(size=size):
+                if size == "by hand":
+                    self.assertEqual([stage for stage, _ in agent_rows], ["build"])
+                    continue
+                self.assertEqual([stage for stage, _ in agent_rows], stages[size])
+                review = dict(agent_rows)["review"]
+                self.assertTrue(review.startswith(f"{len(lenses[size])} agent"), review)
+
 
 class Links(unittest.TestCase):
     # A link to a file that doesn't exist sends Claude to read nothing.

@@ -4,13 +4,13 @@ How the stages of [stages.md](stages.md) run, who writes their records and how a
 
 ## Who does what
 
-You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. For an M or L commit, stage agents run the rest: Plan, Build, Harden, Review and Fix. For an S commit you run the stages yourself and only the review is an agent. [stage-briefs.md](stage-briefs.md) has the brief of each one.
+You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. Stage agents run the rest: Plan, Build, Harden, Review and Fix, as far as the size has them. [stage-briefs.md](stage-briefs.md) has the brief of each one.
 
 Pick how the agents run by what the session has:
 
 | The session has | How the stages run |
 |---|---|
-| The Workflow tool | 1 run of the plugin's `commit-cycle` workflow per M or L commit, as `/work-loop:commit-cycle`. Pass it `subject`, `size`, `docs` (the knob), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI) and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate. A stop also returns the `stage` and the `reason`. It stops at once for S and trivial. |
+| The Workflow tool | 1 run of the plugin's `commit-cycle` workflow per S, M or L commit, as `/work-loop:commit-cycle`. Pass it `subject`, `size`, `docs` (the knob), `skip` (each stage dropped by choice, with the reason), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI) and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate. A stop also returns the `stage` and the `reason`. It stops at once for trivial work. |
 | Subagents | 1 subagent per stage, as the plugin's `work-loop:stage-<stage>` agent when it's there, in the order of the table in stages.md, each with its brief and the inputs of "Every stage". The review agents of 1 commit run at the same time. |
 | No subagents | You do each stage yourself, in the same order. The review is a reread of the diff with [review-checklist.md](review-checklist.md). |
 
@@ -45,4 +45,4 @@ Claude Code asks before the Write and Edit tools or a shell redirect change a fi
 
 ## Cost
 
-An L commit runs up to 9 agents and an M commit up to 6. An S commit runs 1 review agent.
+An L commit runs up to 9 agents, an M commit up to 6 and an S commit up to 3.
