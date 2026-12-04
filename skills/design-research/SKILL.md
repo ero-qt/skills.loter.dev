@@ -62,7 +62,7 @@ A quick look at the code to understand the request is fine before the read-back.
 
 ## 5. Findings
 
-- L, ports and new dependencies get a findings file at `$(git rev-parse --git-common-dir)/work-loop/research/<branch>.md`, named after the branch the read-back picked, with each `/` written as `-`. You write it at the research step, before the plan. It sits next to the house brief, where it can't be staged. Outside a repo it goes in the scratch folder. The form and an example are in [references/findings.md](references/findings.md).
+- L, ports and new dependencies get a findings file at `$(git rev-parse --git-common-dir)/work-loop/research/<branch>.md`, named after the branch the read-back picked, with each `/` written as `-`. You write it at the research step, before the plan. It sits next to the house brief, where it can't be staged. Outside a repo it goes in the scratch folder. The form and an example are in [references/findings.md](references/findings.md). A plan agent of work-loop gets the path of the file in its spec and returns findings instead of writing the file.
 - M puts the same parts, short, in the plan. S doesn't write findings.
 - Chat gets at most 5 lines about what decides the plan. Each open decision goes through the question tool on top of those lines. Never paste the file into a message.
 - Build the PR plan from the findings: the commits in order, how many there are, the size of each and the first failing test of each.

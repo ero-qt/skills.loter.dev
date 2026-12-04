@@ -23,14 +23,12 @@ Rules for every stage:
 
 ## plan
 
-Research the change and plan it before any code exists.
+Research the change and plan it before any code exists. The plan agent also has design-research loaded.
 
 1. Read the spec, the files the change touches, their callers, their tests and the sibling of each touched part.
-2. Look for a maintained package, a standard file format or an existing tool that does the job. Give the size in lines of using it and of writing it by hand. Search the official docs and the issue trackers, and papers or talks when the problem is deep. Note the date of each source.
+2. Follow design-research: §1 for the depth, §2 for where to look, §4 for the design. When the spec contains the path of a findings file, read it first and build on it. Return what you found in `research` instead of writing the file.
 3. Settle the public shape: names, parameters in a sensible order and what each returns.
 4. List the failing tests in the order you'd write them, each with the fact it pins.
-
-At M, steps 1, 3 and 4 are enough, with a short search for step 2. At L, do every step in full: read the prior art, propose the design and say why it beats the other ways you found.
 
 Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks`, `docs` (the changelog, readme, agents file or package metadata the change affects, empty when none) and `research` (each with `source`, `date` and `finding`). The research list is never empty, and "searched X, didn't find anything" counts as an entry.
 
