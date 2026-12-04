@@ -49,9 +49,9 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 | `narrate` | `silent`, `milestones` | `silent` | `milestones` adds a 1-line note at each step for a user who can't watch the session |
 | `review-model` | a model and an effort | the strongest model, low effort | Plan and review agents, always read-only |
 | `work-model` | a model and an effort | the cheaper strong model | Implement, fix and the other stages |
-| `worktrees` | `off`, `parallel` | `off` | `parallel` puts independent work in its own worktree while a long run goes on |
+| `worktrees` | `off`, `parallel` | `off` | Independent work while a commit cycle runs goes in another worktree. `off` asks once per repo, `parallel` doesn't ask. |
 | `cleanup` | `ask`, `auto` | `ask` | Whether you ask before you delete a merged branch, locally and on the fork |
-| `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines |
+| `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines. Set it when the house brief bans them. |
 
 ## The order
 
@@ -102,7 +102,7 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 
 - Name it like the repo's history. Without a precedent: `issue-<N>` for issue work, `issue-<N>/<part>` when the issue will have parts, `<kind>/<slug>` (`fix/`, `feat/`) for work without an issue. Never a PR number and never a number plus a slug.
 - Branch off the default branch. When the change builds on unmerged work, branch off that work and mark the PR as depending on it.
-- Work in the main checkout. Use a worktree only at `worktrees: parallel`.
+- Work in the main checkout. Only independent work during a commit cycle goes in another worktree.
 - On someone else's repo, work through the user's fork only: `origin` is the fork, `upstream` is fetch-only with its push URL set to `DISABLED` (`git remote set-url --push upstream DISABLED`). Open PRs with `gh pr create --repo <org>/<repo> --head <user>:<branch>`.
 
 ## 5. Prior art and plan
@@ -148,7 +148,7 @@ Fixups and scope:
 Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it only when the user tells you to, when the branch has only trivial commits or when every commit had its review and nothing changed after it.
 
 - The reviewer is one read-only agent with no chat context. Give it the issue text, the full diff against the base, the test command and any slice plan. Tell it not to edit anything or start long processes. Have it work through [references/review-checklist.md](references/review-checklist.md) and return a verdict line and a table of severity, location, finding and the input that shows it.
-- Judge every finding on its merits. Rebut a wrong but plausible one instead of appeasing it. Real findings go back through the commit loop, test first.
+- Judge every finding on its merits. Fix every real finding, test first, and rebut a wrong one with the reason. A finding becomes a follow-up only when the user says so. Show the nits in the gate and fix them only when the user says so.
 - When a reviewer flags one site, rerun that criterion over the whole function and diff.
 - A review without a prose reviewer (S, M and the branch review) also runs `prose_check.py --staged` and the commit subject through `--text`. Each hard finding is a finding.
 - Before the PR gate, fold the fixups and propose a reflow when commits only repair earlier ones or their order is hard to follow. Never open the `rebase -i` editor.
@@ -156,19 +156,16 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 ## 8. Pull request
 
 - Draft with repo-writing and show it the way repo-writing §12 shows every draft: label line, title in inline code, body in a 4-backtick fence. `Approve?`
-- On approve, run it once: `gh pr create --repo <owner/repo> --head <user>:<branch> --base <base> --title "..." --body-file -` with the body on stdin. A stacked PR gets `--base` set to the branch it depends on.
-- At `trailers: off`, `git log --format=%B <base>..HEAD | grep -ci co-authored-by` must print `0` before a push.
+- On approve, push the branch, then run it once, not as a draft unless the repo's own PRs start as drafts: `gh pr create --repo <owner/repo> --head <user>:<branch> --base <base> --title "..." --body-file -` with the body on stdin. A stacked PR gets `--base` set to the branch it depends on.
 - Report: the PR link and what it does, a table of the commits, the state, then `Next: say done when merged.`
 
 ## 9. After
 
 - Watch reviews and CI. After a changes-requested review, check for new commits or a merge before and during the fix. Report fast.
 - Before any force-push, `git fetch` and read the remote branch. Keep commits a maintainer pushed and push with `--force-with-lease`.
-- Rebase only the PR the user points at, and only when it conflicts.
-- Re-requesting a review through the API often fails on repos the user doesn't own. Give the PR link and the click: Reviewers, the ↻ button next to the reviewer's name.
-- After a merge: fetch, rebase dependent branches, delete the merged branch locally and on the fork (ask first at `cleanup: ask`), then present what's next.
+- After a merge: fetch, fast-forward the default branch, rebase dependent branches, delete the merged branch and its backup ref locally and on the fork (ask first at `cleanup: ask`), then present what's next.
 - Finish the current issue completely before starting the next one.
-- For a release, follow [references/stages.md](references/stages.md).
+- [references/stages.md](references/stages.md) has the rules for rebases, re-requested reviews and releases.
 
 ## Permissions and safety
 

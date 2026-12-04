@@ -77,6 +77,12 @@ The slice plan lets the review of SKILL.md §7 find what a review of 1 commit ca
 - End the stretch with one report: what was done and pushed, what waits and why, then one question tool call with every queued decision.
 - The stretch is the task or the list the user named with `auto on`, plus the branches that work creates. The work-ethic hook ends it at a resumed session and at the first prompt whose folder is in another repo. The hook can't see work in another repo through `git -C` or absolute paths, a branch you didn't create or a new task. Each of those ends the stretch too: say `auto ended` and gate again.
 
+## Push and after the PR
+
+- At `trailers: off`, `git log --format=%B <base>..HEAD | grep -ci co-authored-by` must print `0` before a push.
+- Rebase only the PR the user points at, and only when it conflicts.
+- Re-requesting a review through the API often fails on repos the user doesn't own. Give the PR link and the click: Reviewers, the ↻ button next to the reviewer's name.
+
 ## Changelog and releases
 
 - A fix to something not released yet changes the existing `Unreleased` entry instead of adding one. Tests, CI and refactors get no entry. Add the entry under `## [Unreleased]` in the file's own form.
