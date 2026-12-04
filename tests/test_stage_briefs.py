@@ -69,6 +69,14 @@ class StageBriefs(unittest.TestCase):
                 covered |= set(named)
         self.assertEqual(covered, set(checklist))
 
+    # The attack stage picks its tests from these angles, so a missing row is a kind of bug no stage looks for.
+    def test_adversarial_brief_has_the_angle_table(self):
+        brief = read(os.path.join(REFERENCES, "stage-briefs.md")).split("## adversarial\n", 1)[1].split("\n## ", 1)[0]
+        angles = [row.split("|")[1].strip() for row in brief.splitlines() if row.startswith("| ")][1:]
+
+        self.assertEqual(angles, ["Boundaries", "Malformed input", "Concurrency", "Platform", "Resources",
+                                  "2 sources of truth", "Order and state"])
+
 
 class Links(unittest.TestCase):
     # A link to a file that doesn't exist sends Claude to read nothing.

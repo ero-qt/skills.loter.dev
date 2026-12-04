@@ -58,7 +58,17 @@ Return `green` (true when every command passed), `commands` (each with `command`
 
 Write tests that try to break the staged change. You didn't write the code, so don't trust it. Don't start a review agent.
 
-- Try empty, huge and odd input, order, partial state and every way the code can fail.
+| Angle | Try |
+|---|---|
+| Boundaries | empty, 1, the last index, 1 past it, the largest value |
+| Malformed input | cut off, wrong encoding, a BOM, mixed line endings, a duplicate key |
+| Concurrency | 2 callers at once, a retry of a call that half finished, a cancel in the middle |
+| Platform | path separators, case of file names, 32 and 64 bit, locale, time zone |
+| Resources | a full disk, a huge file, a missing permission, a timeout |
+| 2 sources of truth | a cache and the file, a doc and the code, a schema and the parser, a count and the list |
+| Order and state | calls in the wrong order, the same call twice, state left by a run that failed |
+
+- Pick the angles where 2 parts of the change can really disagree. Don't write a test for an argument check that the type or the caller already rules out.
 - Add a test for each rule of the spec that doesn't have one yet.
 - A new test that fails is a bug in the code. Fix the code, not the test, then run the CI commands again.
 
