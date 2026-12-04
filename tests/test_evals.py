@@ -66,6 +66,12 @@ def tags_of(case):
     return items(split_frontmatter(read(os.path.join(case, "prompt.md")))[0].get("tags", "[]"))
 
 
+def dependencies(skill):
+    with open(os.path.join(ROOT, ".claude-plugin", "marketplace.json"), encoding="utf-8") as file:
+        plugins = {plugin["name"]: plugin for plugin in json.load(file)["plugins"]}
+    return plugins[skill].get("dependencies", [])
+
+
 def graders(case):
     return {os.path.basename(path)[:-3]: split_frontmatter(read(path))
             for path in sorted(glob.glob(os.path.join(case, "graders", "*.md")))}
@@ -123,11 +129,15 @@ class Prompts(unittest.TestCase):
             with self.subTest(case=case):
                 self.assertTrue(body)
 
-    def test_case_loads_only_its_own_skill(self):
+    # A case may also load the skills that its plugin installs with it, but no other skill.
+    def test_case_loads_only_its_own_skill_and_its_dependencies(self):
         for case in cases():
             fields, _ = split_frontmatter(read(os.path.join(case, "prompt.md")))
+            loaded = items(fields.get("plugins", "[]"))
             with self.subTest(case=case):
-                self.assertEqual(items(fields.get("plugins", "[]")), [f"../../../skills/{skill_of(case)}"])
+                self.assertEqual(loaded[0], f"../../../skills/{skill_of(case)}")
+                self.assertLessEqual({path.removeprefix("../../../skills/") for path in loaded[1:]},
+                                     set(dependencies(skill_of(case))))
 
     def test_case_is_tagged_with_its_skill_and_a_mistake(self):
         for case in cases():
@@ -162,14 +172,18 @@ class Graders(unittest.TestCase):
 
     def test_every_case_checks_that_its_skill_loaded(self):
         for case in cases():
-            fired = [fields for fields, _ in graders(case).values()
-                     if fields.get("type") == "tool_used" and fields.get("tool") == "Skill"]
+            patterns = [scalar(fields["input_match"]) for fields, _ in graders(case).values()
+                        if fields.get("type") == "tool_used" and fields.get("tool") == "Skill"]
+            own = [pattern for pattern in patterns if re.search(pattern, f'"skill": "{skill_of(case)}"')]
             with self.subTest(case=case):
-                self.assertEqual(len(fired), 1)
-                self.assertRegex(f'"skill": "{skill_of(case)}"', scalar(fired[0]["input_match"]))
+                self.assertEqual(len(own), 1)
                 for other in SKILLS:
                     if other != skill_of(case):
-                        self.assertNotRegex(f'"skill": "{other}"', scalar(fired[0]["input_match"]))
+                        self.assertNotRegex(f'"skill": "{other}"', own[0])
+                # another Skill grader only checks a skill that the plugin installs with it
+                for pattern in set(patterns) - set(own):
+                    self.assertTrue(any(re.search(pattern, f'"skill": "{dependency}"')
+                                        for dependency in dependencies(skill_of(case))), pattern)
 
     def test_grader_keys_match_its_type(self):
         for case in cases():

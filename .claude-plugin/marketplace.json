@@ -49,11 +49,27 @@
       }
     },
     {
+      "name": "design-research",
+      "description": "Looks in a fixed list of places before a change is planned and settles its design, with the platform's default first and no limit or check on input that the change doesn't strictly need.",
+      "source": "./",
+      "strict": false,
+      "license": "0BSD",
+      "skills": [
+        "./skills/design-research"
+      ],
+      "experimental": {
+        "evals": "evals/design-research"
+      }
+    },
+    {
       "name": "work-loop",
       "description": "Runs repo tasks in one fixed order, from checking open PRs and issues to the review and the PR.",
       "source": "./",
       "strict": false,
       "license": "0BSD",
+      "dependencies": [
+        "design-research"
+      ],
       "skills": [
         "./skills/work-loop"
       ],
@@ -83,6 +99,7 @@
         "repo-writing",
         "code-comments",
         "terse-replies",
+        "design-research",
         "work-loop"
       ],
       "skills": [

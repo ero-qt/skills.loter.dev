@@ -10,10 +10,13 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 WORK_LOOP = os.path.join(ROOT, "skills", "work-loop")
 AGENTS = os.path.join(WORK_LOOP, "agents")
 BRIEFS = os.path.join(WORK_LOOP, "references", "stage-briefs.md")
+DESIGN_RESEARCH = os.path.join(ROOT, "skills", "design-research", "SKILL.md")
 WORKFLOW = os.path.join(WORK_LOOP, "workflows", "commit-cycle.js")
 
 # Skills that write or judge repo text and code. Plugin skills are named <plugin>:<skill>.
 PRELOADED = ["repo-writing:repo-writing", "code-comments:code-comments"]
+# The planner researches before any code exists, so it also gets the research skill.
+EXTRA_SKILLS = {"stage-plan": ["design-research:design-research"]}
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob", "Bash"}
 RESEARCH_TOOLS = READ_ONLY_TOOLS | {"WebSearch", "WebFetch"}
 
@@ -25,6 +28,7 @@ def read(path):
 
 def frontmatter(text):
     match = re.match(r"---\n(.*?)\n---\n(.*)", text, re.S)
+    assert match is not None, "the file doesn't start with a --- frontmatter block"
     fields, key = {}, None
     for line in match.group(1).splitlines():
         if line.startswith("  - ") and key:
@@ -55,7 +59,20 @@ class StageAgents(unittest.TestCase):
                 self.assertEqual(fields["name"], os.path.basename(path)[:-3])
                 self.assertTrue(fields["description"])
                 self.assertNotIn(":", fields["name"])
-                self.assertEqual(fields["skills"], PRELOADED)
+                self.assertEqual(fields["skills"], PRELOADED + EXTRA_SKILLS.get(fields["name"], []))
+
+    # The plan brief points at numbered parts of design-research, so each "§<n> for <what>" has to match the heading of that part.
+    def test_plan_brief_cites_design_research_headings(self):
+        brief = read(BRIEFS).split("## plan\n", 1)[1].split("\n## ", 1)[0]
+        headings = dict(re.findall(r"(?m)^## (\d+)\. (.+)$", read(DESIGN_RESEARCH)))
+        cites = re.findall(r"§(\d+) for (?:the )?([a-z ]+)", brief)
+
+        self.assertIn("design-research", brief)
+        self.assertGreaterEqual(len(cites), 3)
+        for number, topic in cites:
+            with self.subTest(section=number):
+                self.assertIn(number, headings)
+                self.assertTrue(headings[number].lower().startswith(topic.strip()), headings[number])
 
     # The body points at its section of the briefs, so a brief lives in 1 place.
     def test_body_points_at_its_brief(self):

@@ -1,11 +1,11 @@
 ---
 name: work-ethic
-description: "Use when the user changes or asks about a knob (auto mode, docs, issues, progress notes, agent models, worktrees, branch cleanup, commit trailers or the terse level), asks which knobs are in effect or how often the rules got broken, asks which of repo-writing, code-comments, terse-replies and work-loop covers what, or right after a compaction to reload the skills in order. Not for the work itself, which the other 4 skills cover."
+description: "Use when the user changes or asks about a knob (auto mode, docs, issues, progress notes, agent models, worktrees, branch cleanup, commit trailers or the terse level), asks which knobs are in effect or how often the rules got broken, asks which of repo-writing, code-comments, terse-replies, design-research and work-loop covers what, or right after a compaction to reload the skills in order. Not for the work itself, which the other 5 skills cover."
 ---
 
 # Work ethic
 
-This skill ties together repo-writing, code-comments, terse-replies and work-loop. Its plugin runs the hooks of terse-replies and work-loop, keeps the knobs and counts how often a rule gets broken.
+This skill ties together repo-writing, code-comments, terse-replies, design-research and work-loop. Its plugin runs the hooks of terse-replies and work-loop, keeps the knobs and counts how often a rule gets broken.
 
 Paths like `<skills>/work-loop/...` start at the folder above this skill's base directory.
 
@@ -16,14 +16,15 @@ Paths like `<skills>/work-loop/...` start at the folder above this skill's base 
 | Chat replies | terse-replies |
 | Commits, PRs, issues, review replies, readmes, changelogs, error messages and UI text | repo-writing |
 | Code, names, comments, log lines, tests | code-comments |
+| Research before a plan and design decisions, like asking before adding a limit | design-research |
 | The order of a repo task, its gates and its commits | work-loop |
-| Rules for every task, like asking before adding a limit | work-loop |
+| Rules for every task, like git safety and permissions | work-loop |
 
 Most tasks need more than 1. A commit follows work-loop for the steps, code-comments for the code and repo-writing for the subject. The reply that shows it follows terse-replies.
 
 ## Work rules
 
-The work rules for every task, like asking before adding a limit, are in work-loop.
+The work rules for every task, like git safety and permissions, are in work-loop. The design rules, like asking before adding a limit, are in design-research.
 
 ## After a compaction
 
@@ -31,7 +32,7 @@ Load the skills again in this order: terse-replies, repo-writing, code-comments,
 
 ## Subagents
 
-A subagent starts without the skills or the chat. When it writes code or repo text, put the path of the house brief in its prompt and tell it that repo text follows `<skills>/repo-writing/references/tells.md`. The work-loop stage agents already load repo-writing and code-comments.
+A subagent starts without the skills or the chat. When it writes code or repo text, put the path of the house brief in its prompt and tell it that repo text follows `<skills>/repo-writing/references/tells.md`. The work-loop stage agents already load repo-writing and code-comments. The plan agent also loads design-research.
 
 ## Hooks
 
