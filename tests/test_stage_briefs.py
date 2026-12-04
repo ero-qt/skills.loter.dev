@@ -13,8 +13,7 @@ STAGES = {
     "Slice plan": None,
     "State check": None,
     "Plan and research": "plan",
-    "Red test": "red",
-    "Implement": "implement",
+    "Build": "build",
     "Attack tests": "adversarial",
     "Docs": "docs",
     "Review": "review",
@@ -80,7 +79,7 @@ class StageBriefs(unittest.TestCase):
     # A run cut off with tail or head hides the failure and costs a rerun, so every brief of a stage that runs tests asks for the whole output.
     def test_stages_that_run_tests_keep_the_whole_output(self):
         briefs = read(os.path.join(REFERENCES, "stage-briefs.md"))
-        for stage in ["red", "implement", "adversarial", "fix"]:
+        for stage in ["build", "adversarial", "fix"]:
             with self.subTest(stage=stage):
                 section = briefs.split(f"## {stage}\n", 1)[1].split("\n## ", 1)[0]
                 self.assertIn("whole output", section)

@@ -4,7 +4,7 @@ How the stages of [stages.md](stages.md) run, who writes their records and how a
 
 ## Who does what
 
-You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. For an M or L commit, stage agents run the rest: plan and research, red test, implement, attack tests, docs, review and fix, and for L also simplify and house style. For an S commit you run the stages yourself and only the review is an agent. [stage-briefs.md](stage-briefs.md) has the brief of each one.
+You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. For an M or L commit, stage agents run the rest: plan and research, Build, attack tests, docs, review and fix, and for L also simplify and house style. For an S commit you run the stages yourself and only the review is an agent. [stage-briefs.md](stage-briefs.md) has the brief of each one.
 
 Pick how the agents run by what the session has:
 
@@ -22,11 +22,11 @@ The size and path line of the read-back is the yes for the stage agents of each 
 
 Write 1 ledger record per stage with `ledger.js add`, in order, from what the agent returned. The proof column of stages.md has the stage and the text. The record is the proof, so don't write it before the stage is done.
 
-The first L commit of a branch writes a record for each of the 14 stages. Later commits skip `slice`. A stage that isn't part of the size doesn't write anything. A stage of the size that doesn't run writes a `skip` record. The text under the stages table of stages.md lists when.
+The first L commit of a branch writes a record for each of the 13 stages. Later commits skip `slice`. A stage that isn't part of the size doesn't write anything. A stage of the size that doesn't run writes a `skip` record. The text under the stages table of stages.md lists when.
 
 ## Stops
 
-A stage that can't reach its proof stops the cycle. That happens when the red test passes on its first run, when a CI command still fails after implement, the attack tests, fix, simplify or house style, or when an agent doesn't return. Don't run the next stage. Fix the cause or show the user the stage, the reason and the last log lines.
+A stage that can't reach its proof stops the cycle. That happens when Build has no test that fails first, when a CI command still fails after Build, the attack tests, fix, simplify or house style, or when an agent doesn't return. Don't run the next stage. Fix the cause or show the user the stage, the reason and the last log lines.
 
 To run the stopped stage again, relaunch the workflow with `resumeFromRunId` and a resume note for that stage. Without the note the saved result comes back and the run stops at the same place.
 
@@ -45,4 +45,4 @@ Claude Code asks before the Write and Edit tools or a shell redirect change a fi
 
 ## Cost
 
-An L commit runs up to 12 agents and an M commit up to 7. An S commit runs 1 review agent.
+An L commit runs up to 11 agents and an M commit up to 6. An S commit runs 1 review agent.

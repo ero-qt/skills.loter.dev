@@ -1,6 +1,6 @@
 # Stage briefs
 
-Each section is the brief of 1 stage agent. The `commit-cycle` workflow starts the plugin's `stage-<section>` agent for each stage, like `work-loop:stage-red`, and that agent reads its section here. The stage agents come with repo-writing and code-comments loaded. Without the workflow, start the same agent for each stage with the inputs below. Paste the section into the prompt only when the plugin's agents aren't there.
+Each section is the brief of 1 stage agent. The `commit-cycle` workflow starts the plugin's `stage-<section>` agent for each stage, like `work-loop:stage-build`, and that agent reads its section here. The stage agents come with repo-writing and code-comments loaded. Without the workflow, start the same agent for each stage with the inputs below. Paste the section into the prompt only when the plugin's agents aren't there.
 
 ## Every stage
 
@@ -32,25 +32,18 @@ Research the change and plan it before any code exists. The plan agent also has 
 
 Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks`, `docs` (the changelog, readme, agents file or package metadata the change affects, empty when none) and `research` (each with `source`, `date` and `finding`). The research list is never empty, and "searched X, didn't find anything" counts as an entry.
 
-## red
+## build
 
-Write the failing tests of the plan and nothing else.
+Write the failing tests of the plan first, then the least code that makes them pass.
 
-1. Write the tests in their own edit. When the code they call doesn't exist yet, add a stub that compiles and does nothing, because a compile error isn't a red test.
+1. Write the tests in their own edit. When the code they call doesn't exist yet, add a stub that compiles and does nothing, because a compile error isn't a failing test.
 2. Run the narrow test command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
-3. A test that passes on its first run doesn't pin anything. Rewrite it until it fails for the reason in the plan.
+3. A test that passes on its first run doesn't pin anything. Rewrite it until it fails for the reason in the plan. When no test fails for that reason, stop here and return an empty `assertion`.
+4. Write the least code that makes the tests pass. Change only what the plan lists. Don't add an option, a helper or a check that the plan and the tests don't call for.
+5. Run every CI command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
+6. Stage the changed files by path.
 
-Return `command`, `tests` and `assertion`: the failure line from the log, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`. When no test fails for the planned reason, return an empty `assertion` and the commit stops there.
-
-## implement
-
-Write the least code that makes the red tests pass.
-
-1. Change only what the plan lists. Don't add an option, a helper or a check that the plan and the tests don't call for.
-2. Run every CI command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
-3. Stage the changed files by path.
-
-Return `green` (true when every command passed), `commands` (each with `command` and `lastLine`) and `staged` (the paths).
+Return `command`, `tests`, `assertion` (the failure line from the log of step 2, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`), `green` (true when every command passed), `commands` (each with `command` and `lastLine`) and `staged` (the paths).
 
 ## adversarial
 

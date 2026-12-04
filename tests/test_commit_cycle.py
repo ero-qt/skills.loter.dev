@@ -42,11 +42,11 @@ PLAN = {
 
 REPLIES = {
     "plan": PLAN,
-    "red": {"command": "python3 -m unittest tests.test_config", "tests": ["test_empty_file"],
-            "assertion": "test_empty_file: expected {} but was None"},
-    "implement": {"green": True, "staged": ["config.py", "tests/test_config.py"],
-                  "commands": [{"command": "python3 -m unittest", "lastLine": "OK"},
-                               {"command": "ruff check .", "lastLine": "All checks passed!"}]},
+    "build": {"command": "python3 -m unittest tests.test_config", "tests": ["test_empty_file"],
+              "assertion": "test_empty_file: expected {} but was None",
+              "green": True, "staged": ["config.py", "tests/test_config.py"],
+              "commands": [{"command": "python3 -m unittest", "lastLine": "OK"},
+                           {"command": "ruff check .", "lastLine": "All checks passed!"}]},
     "adversarial": {"testsAdded": 4, "bugsFixed": [{"test": "test_bom", "fix": "strip the BOM"}], "green": True},
     "simplify": {"cuts": [{"what": "inlined read_text helper", "linesBefore": 12, "linesAfter": 3}],
                  "checked": "helpers, options, checks", "green": True},
@@ -109,16 +109,16 @@ class Stages(unittest.TestCase):
 
         self.assertIsNone(output["error"])
         self.assertEqual(output["result"]["status"], "done")
-        self.assertEqual(labels(output), ["plan", "red", "implement", "adversarial", "docs", "review:correctness",
+        self.assertEqual(labels(output), ["plan", "build", "adversarial", "docs", "review:correctness",
                                           "review:design", "review:tests", "review:prose", "fix", "simplify", "style"])
-        self.assertEqual(stages(output), ["plan", "red", "green", "adv", "docs", "review", "fix", "simplify", "style"])
+        self.assertEqual(stages(output), ["plan", "build", "adv", "docs", "review", "fix", "simplify", "style"])
 
     # M has no polish, but its docs come before the review too.
     def test_M_runs_plan_build_attack_docs_1_review_and_fix(self):
         output = run(size="M")
 
         self.assertEqual(output["result"]["status"], "done")
-        self.assertEqual(labels(output), ["plan", "red", "implement", "adversarial", "docs", "review:all", "fix"])
+        self.assertEqual(labels(output), ["plan", "build", "adversarial", "docs", "review:all", "fix"])
 
     def test_polish_runs_after_fix(self):
         order = labels(run())
@@ -210,14 +210,15 @@ class Stages(unittest.TestCase):
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
 class Records(unittest.TestCase):
-    def test_red_record_is_the_failure_line_word_for_word(self):
-        self.assertEqual(proof(run(), "red"), "test_empty_file: expected {} but was None")
+    # The failure line comes word for word, so the record shows the test failed before the code existed.
+    def test_build_record_has_the_failure_line_and_the_last_lines(self):
+        self.assertEqual(proof(run(), "build"),
+                         "fails: test_empty_file: expected {} but was None; passes: OK; All checks passed!")
 
     def test_records_follow_the_proof_forms(self):
         output = run()
 
         self.assertEqual(proof(output, "plan"), "2 files, 1 tests, 1 sources")
-        self.assertEqual(proof(output, "green"), "OK; All checks passed!")
         self.assertEqual(proof(output, "adv"), "+4 tests, 1 bugs fixed")
         self.assertEqual(proof(output, "simplify"), "-9 lines, 1 cuts")
         self.assertEqual(proof(output, "style"), "format 0, lint 0, brief 12/12, sibling 1 files")
@@ -250,30 +251,32 @@ class Records(unittest.TestCase):
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
 class Stops(unittest.TestCase):
-    def test_red_without_a_failure_stops_before_implement(self):
-        replies = replies_with(red={"command": "python3 -m unittest", "tests": ["test_empty_file"], "assertion": " "})
+    def test_build_without_a_failing_test_stops_before_the_attack(self):
+        replies = replies_with(build=dict(REPLIES["build"], assertion=" "))
         output = run(replies=replies)
 
         self.assertEqual(output["result"]["status"], "stopped")
-        self.assertEqual(output["result"]["stage"], "red")
-        self.assertEqual(labels(output), ["plan", "red"])
+        self.assertEqual(output["result"]["stage"], "build")
+        self.assertEqual(labels(output), ["plan", "build"])
         self.assertEqual(stages(output), ["plan"])
 
-    def test_implement_that_isnt_green_stops_with_the_last_lines(self):
-        replies = replies_with(implement={"green": False, "staged": [],
-                                          "commands": [{"command": "python3 -m unittest", "lastLine": "FAILED (failures=1)"}]})
+    def test_build_that_isnt_green_stops_with_the_last_lines(self):
+        replies = replies_with(build=dict(REPLIES["build"], green=False, staged=[],
+                                          commands=[{"command": "python3 -m unittest", "lastLine": "FAILED (failures=1)"}]))
         output = run(replies=replies)
 
-        self.assertEqual(output["result"]["stage"], "implement")
+        self.assertEqual(output["result"]["stage"], "build")
         self.assertIn("FAILED (failures=1)", output["result"]["reason"])
         self.assertNotIn("adversarial", labels(output))
 
+    # The reply judges every finding, so only the failing CI commands can stop it.
     def test_fix_that_isnt_green_stops(self):
-        replies = replies_with(fix={"fixed": [], "rebutted": [], "green": False})
+        replies = replies_with(fix=dict(REPLIES["fix"], green=False))
         output = run(replies=replies)
 
         self.assertEqual(output["result"]["status"], "stopped")
         self.assertEqual(output["result"]["stage"], "fix")
+        self.assertIn("CI commands fail", output["result"]["reason"])
 
     # Every finding above nit comes back as fixed or rebutted, so none of them gets lost or put off.
     def test_fix_that_leaves_out_a_finding_stops(self):
@@ -290,6 +293,11 @@ class Stops(unittest.TestCase):
 
         self.assertEqual(output["result"]["stage"], "simplify")
         self.assertNotIn("style", labels(output))
+        for label in ["plan", "build", "fix"]:
+            with self.subTest(label=label):
+                output = run(replies=replies_with(**{label: None}))
+                self.assertEqual(output["result"]["stage"], label)
+                self.assertIn("didn't return", output["result"]["reason"])
 
     def test_attack_that_isnt_green_stops_before_the_review(self):
         replies = replies_with(adversarial={"testsAdded": 2, "bugsFixed": [], "green": False})
@@ -318,7 +326,7 @@ class Stops(unittest.TestCase):
         output = run(models={"review": {"model": "review-model"}})
 
         self.assertEqual(output["result"]["status"], "done")
-        self.assertNotIn("model", call(output, "implement"))
+        self.assertNotIn("model", call(output, "build"))
 
     def test_unknown_size_stops_before_any_agent(self):
         output = run(size="huge")
@@ -347,7 +355,7 @@ class Agents(unittest.TestCase):
     def test_work_stages_run_on_the_work_model(self):
         output = run()
 
-        for label in ["red", "implement", "adversarial", "docs", "fix", "simplify", "style"]:
+        for label in ["build", "adversarial", "docs", "fix", "simplify", "style"]:
             with self.subTest(label=label):
                 self.assertEqual(call(output, label)["model"], "work-model")
                 self.assertNotIn("effort", call(output, label))
@@ -357,7 +365,7 @@ class Agents(unittest.TestCase):
                              "work": {"model": "work-model", "effort": "medium"}})
 
         self.assertEqual(call(output, "plan")["effort"], "high")
-        self.assertEqual(call(output, "implement")["effort"], "medium")
+        self.assertEqual(call(output, "build")["effort"], "medium")
 
     def test_fix_returns_rebutted_not_skipped(self):
         schema = call(run(), "fix")["schema"]
@@ -392,7 +400,7 @@ class Agents(unittest.TestCase):
         output = run()
 
         self.assertEqual(call(output, "plan")["schema"]["properties"]["research"]["minItems"], 1)
-        self.assertEqual(call(output, "implement")["schema"]["properties"]["commands"]["minItems"], 1)
+        self.assertEqual(call(output, "build")["schema"]["properties"]["commands"]["minItems"], 1)
         self.assertEqual(call(output, "docs")["schema"]["properties"]["docs"]["minItems"], 1)
 
     def test_docs_entry_needs_a_change_or_a_reason(self):
@@ -401,7 +409,9 @@ class Agents(unittest.TestCase):
         self.assertEqual(entry["anyOf"], [{"required": ["change"]}, {"required": ["none"]}])
 
     def test_later_stages_get_the_plan_of_the_plan_stage(self):
-        self.assertIn("test_empty_file", call(run(), "red")["prompt"])
+        for item in run()["calls"][1:]:
+            with self.subTest(label=item["label"]):
+                self.assertIn("test_empty_file", item["prompt"])
 
     def test_review_lenses_name_their_lens(self):
         output = run()

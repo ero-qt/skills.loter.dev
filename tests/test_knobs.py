@@ -366,22 +366,22 @@ class TerseReminder(KnobsCase):
         os.makedirs(os.path.join(self.repo, ".git", "work-loop"), exist_ok=True)
         with open(os.path.join(self.repo, ".git", "work-loop", "house.md"), "w", encoding="utf-8") as file:
             file.write("- Tabs.\n")
-        subprocess.run([NODE, LEDGER, "add", "red", "parser test fails"], cwd=self.repo, env=self.env, check=True,
+        subprocess.run([NODE, LEDGER, "add", "build", "parser test fails"], cwd=self.repo, env=self.env, check=True,
                        capture_output=True)
         text = self.session("compact")
 
         self.assertIn("reload: terse-replies, repo-writing, code-comments, work-loop", text)
         self.assertIn("house.md", text)
-        self.assertIn("red: parser test fails", text)
+        self.assertIn("build: parser test fails", text)
 
     # The record may be from a commit finished long ago, so the line starts with the commit it belongs to.
     def test_compaction_names_the_commit_of_the_last_record(self):
         subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
                         "commit", "-q", "--allow-empty", "-m", "Start"], cwd=self.repo, env=self.env, check=True)
-        subprocess.run([NODE, LEDGER, "add", "red", "parser test fails"], cwd=self.repo, env=self.env, check=True,
+        subprocess.run([NODE, LEDGER, "add", "build", "parser test fails"], cwd=self.repo, env=self.env, check=True,
                        capture_output=True)
 
-        self.assertRegex(self.session("compact"), r"(?m)^ledger: [0-9a-f]{7} red: parser test fails$")
+        self.assertRegex(self.session("compact"), r"(?m)^ledger: [0-9a-f]{7} build: parser test fails$")
 
     def test_compaction_without_house_brief_or_ledger_only_names_the_reload_order(self):
         text = self.session("compact")

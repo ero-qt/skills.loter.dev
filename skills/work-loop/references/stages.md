@@ -3,7 +3,7 @@
 The size of a commit picks its stages. Each stage ends with a proof. Write that proof to the ledger as 1 line before you move on. The proof column below shows each record as `<stage>: <proof>`, and `ledger.js` takes the stage and the proof as separate arguments:
 
 ```bash
-node <skills>/work-loop/scripts/ledger.js add red "test_parses_empty_file: expected 0 but was 1"
+node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_file: expected 0 but was 1; passes: OK"
 ```
 
 `ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs`, `skip` and `prose` records. At `docs on` a missing docs reason stops the commit, and only a `docs: none: <reason>` record counts there. [cycle.md](cycle.md) has who runs each stage and how a stopped commit goes on.
@@ -15,8 +15,7 @@ node <skills>/work-loop/scripts/ledger.js add red "test_parses_empty_file: expec
 | Slice plan (once per branch) | | | | yes |
 | State check | yes | yes | yes | yes |
 | Plan and research | | | agent | agent, in depth |
-| Red test | | yes | yes | yes |
-| Implement | yes | yes | yes | yes |
+| Build | yes | yes | yes | yes |
 | Attack tests | | | yes | yes |
 | Docs | driver | driver | agent | agent |
 | Review | | 1 agent | 1 agent | 4 agents |
@@ -36,8 +35,7 @@ trivial and S go by hand, with 1 read-only review agent for S. M and L run the `
 | Slice plan | Write the goal as 1 result someone can see ("the tool reads X and prints Y"), the rules for every commit and the commits in order, each with its size and first failing test. Also write down what's out of scope. For a new repo, suggest a readme, changelog, agents file, license and CI once. [slice-plan.md](slice-plan.md) has the form. The user says Go. | `slice: <path>, 5 commits` |
 | State check | Run `state.sh`. The tree doesn't have edits you didn't make. | `state: ok, 0 behind` |
 | Plan and research | Research the change and plan it before any code exists. [Brief](stage-briefs.md#plan) | `plan: 4 files, 6 tests, 3 sources` |
-| Red test | Write the failing tests of the plan and nothing else. [Brief](stage-briefs.md#red) | `red: <the failure line, word for word>` |
-| Implement | Write the least code that makes the red tests pass. [Brief](stage-briefs.md#implement) | `green: <the last line of each command>` |
+| Build | Write the failing tests of the plan first, then the least code that makes them pass. [Brief](stage-briefs.md#build) | `build: fails: <the failure line, word for word>; passes: <the last line of each command>` |
 | Attack tests | A fresh agent writes tests that try to break the change and fixes the code when one fails. [Brief](stage-briefs.md#adversarial) | `adv: +9 tests, 2 bugs fixed` |
 | Docs | Update the docs the repo wants in the same commit, before the review sees the diff. [Brief](stage-briefs.md#docs) | `docs: changelog +1`, `docs: none: <reason>`, `skip: docs: no doc affected` or `skip: docs: docs off` |
 | Review | Read-only agents with no chat context: 1 works through the whole checklist, or 4 split it into correctness, design and reuse, tests and prose. [Brief](stage-briefs.md#review) | `review: 7 findings, 4 above nit`, or `review: inline, 7 findings` without agents |

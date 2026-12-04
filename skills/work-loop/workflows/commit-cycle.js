@@ -4,7 +4,7 @@ export const meta = {
   whenToUse: 'A work-loop commit of size M or L. The driver runs the slice plan, state check, verify, gate and record itself. S and trivial commits go by hand.',
   phases: [
     { title: 'Plan', detail: 'research and plan the commit' },
-    { title: 'Build', detail: 'failing tests, then the least code that passes' },
+    { title: 'Build', detail: 'the failing tests first, then the least code that passes' },
     { title: 'Attack', detail: 'tests that try to break the change' },
     { title: 'Docs', detail: 'the docs the repo wants in the same commit' },
     { title: 'Review', detail: 'read-only review lenses, then a fix round' },
@@ -19,8 +19,8 @@ export const meta = {
 
 // The agent stages of each size in order, as in the table of references/stages.md.
 const STAGES = {
-  M: ['plan', 'red', 'implement', 'adversarial', 'docs', 'review', 'fix'],
-  L: ['plan', 'red', 'implement', 'adversarial', 'docs', 'review', 'fix', 'simplify', 'style'],
+  M: ['plan', 'build', 'adversarial', 'docs', 'review', 'fix'],
+  L: ['plan', 'build', 'adversarial', 'docs', 'review', 'fix', 'simplify', 'style'],
 }
 const LENSES = { M: ['all'], L: ['correctness', 'design', 'tests', 'prose'] }
 
@@ -40,8 +40,14 @@ const SCHEMAS = {
     docs: list(text),
     research: filled(object({ source: text, date: text, finding: text })),
   }),
-  red: object({ command: text, tests: list(text), assertion: text }),
-  implement: object({ green: flag, commands: filled(object({ command: text, lastLine: text })), staged: list(text) }),
+  build: object({
+    command: text,
+    tests: list(text),
+    assertion: text,
+    green: flag,
+    commands: filled(object({ command: text, lastLine: text })),
+    staged: list(text),
+  }),
   adversarial: object({ testsAdded: count, bugsFixed: list(object({ test: text, fix: text })), green: flag }),
   docs: object({
     docs: filled({
@@ -135,23 +141,17 @@ if (!plan) {
 record('plan', `${plan.files.length} files, ${plan.tests.length} tests, ${plan.research.length} sources`)
 
 phase('Build')
-const red = await agent(inputs('red', plan), options('red', 'red', 'Build'))
-if (!red) {
-  return stop('red', "the agent didn't return")
+const built = await agent(inputs('build', plan), options('build', 'build', 'Build'))
+if (!built) {
+  return stop('build', "the agent didn't return")
 }
-if (!red.assertion.trim()) {
-  return stop('red', `no test failed for the planned reason: ${red.tests.join(', ')}`)
+if (!built.assertion.trim()) {
+  return stop('build', `no test failed first for the planned reason: ${built.tests.join(', ')}`)
 }
-record('red', red.assertion.trim())
-
-const implemented = await agent(inputs('implement', plan), options('implement', 'implement', 'Build'))
-if (!implemented) {
-  return stop('implement', "the agent didn't return")
+if (!built.green) {
+  return stop('build', `CI commands still fail: ${lastLines(built.commands)}`)
 }
-if (!implemented.green) {
-  return stop('implement', `CI commands still fail: ${lastLines(implemented.commands)}`)
-}
-record('green', lastLines(implemented.commands))
+record('build', `fails: ${built.assertion.trim()}; passes: ${lastLines(built.commands)}`)
 
 phase('Attack')
 const attacked = await agent(inputs('adversarial', plan), options('adversarial', 'adversarial', 'Attack'))

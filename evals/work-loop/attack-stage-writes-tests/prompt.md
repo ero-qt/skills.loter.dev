@@ -6,7 +6,7 @@ allowed_tools: [Skill, Read, Glob, Grep]
 append_system_prompt: "The workspace is empty on purpose. Treat what the user says about their repository and the earlier conversation as true, and don't look for the files. No shell is available, so give commands instead of running them."
 ---
 
-This is an M commit and the red, implement and green stages are done. Run the attack tests stage on the staged change below yourself, by its brief, and give me the tests you'd add as code, each with the angle it comes from.
+This is an M commit and the Plan and Build stages are done. Run the attack tests stage on the staged change below yourself, by its brief, and give me the tests you'd add as code, each with the angle it comes from.
 
 ```diff
 diff --git a/settings.py b/settings.py
