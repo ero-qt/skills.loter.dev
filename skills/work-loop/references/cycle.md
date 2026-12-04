@@ -4,15 +4,11 @@ How the stages of [stages.md](stages.md) run, who writes their records and how a
 
 ## Who does what
 
-You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. Stage agents run the rest: Plan, Build, Harden, Review and Fix, as far as the size has them. [stage-briefs.md](stage-briefs.md) has the brief of each one.
+You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. Stage agents run the rest: Plan, Build, Harden, Review and Fix, as far as the size has them. They only ever start through the workflow, never as agents you send yourself. [stage-briefs.md](stage-briefs.md) has the brief of each one.
 
-Pick how the agents run by what the session has:
+Start 1 run of the plugin's `commit-cycle` workflow per S, M or L commit, as `/work-loop:commit-cycle`, always from its first stage. Pass it `subject`, `size`, `docs` (the knob), `skip` (each stage dropped by choice, with the reason), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI) and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate. A stop also returns the `stage` and the `reason`. It stops at once for trivial work.
 
-| The session has | How the stages run |
-|---|---|
-| The Workflow tool | 1 run of the plugin's `commit-cycle` workflow per S, M or L commit, as `/work-loop:commit-cycle`. Pass it `subject`, `size`, `docs` (the knob), `skip` (each stage dropped by choice, with the reason), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI) and `models` with `review` and `work`. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate. A stop also returns the `stage` and the `reason`. It stops at once for trivial work. |
-| Subagents | 1 subagent per stage, as the plugin's `work-loop:stage-<stage>` agent when it's there, in the order of the table in stages.md, each with its brief and the inputs of "Every stage". The review agents of 1 commit run at the same time. |
-| No subagents | You do each stage yourself, in the same order. The review is a reread of the diff with [review-checklist.md](review-checklist.md). |
+A session without the Workflow tool can't run a size. Tell the user in the read-back and ask them to turn workflows on, or to let the work go by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review.
 
 The path line of the read-back has the model of each role. Rank the models by what the session tells you about them, like the model list of the agent tool or the user's notes. When you can't tell which model is the strongest, run every role on the session's own model and say so in the path line. Pass each agent its model by name. Plan and review agents are always read-only.
 
@@ -41,7 +37,8 @@ Claude Code asks before the Write and Edit tools or a shell redirect change a fi
 - At the start of each commit, write the inputs of the stage agents to the ledger as 1 `inputs` record next to the stage records, so a rerun after a crash doesn't have to dig them out of the chat.
 - A long or unattended run keeps a living plan file. [slice-plan.md](slice-plan.md) has its form. Write its path in the `slice` record.
 - A workflow run that stopped goes on with `resumeFromRunId`, the same arguments and `resumeNotes` with a note for the agent that stopped. Key it by the label of that agent, like `{"harden:polish": "the formatter already ran"}`, or by the stage to reach every agent of the stage. Keep the notes of earlier relaunches in it. The stages before return their saved results without running again, as long as the session is the same one.
-- After a compaction or a resume, run `ledger.js show` and read the plan file. The first stage without a record is where the commit goes on. Tell the agent of that stage that the tree may already have part of its work, so it keeps what's right instead of starting over.
+- After a compaction or a resume, run `ledger.js show` and read the plan file. When `resumeFromRunId` can't work, like in another session, start a new run from the first stage with resume notes that the tree already has part of the work, so each agent keeps what's right instead of starting over.
+- Work that is already in the tree, also when the user wrote it, doesn't change where the run starts. Start it at its first stage, like Build at S, with a resume note that lists the staged files. Build shows that the test fails without the fix, so don't prove that yourself or give the user commands for it.
 
 ## Cost
 

@@ -126,6 +126,64 @@ class StageBriefs(unittest.TestCase):
                 self.assertIn(place, docs)
 
 
+class SizesAndTheWorkflow(unittest.TestCase):
+    # The failing test comes first in every stage and by hand, so the rule sits in the part every agent reads.
+    def test_every_stage_gets_the_failing_test_rule(self):
+        self.assertIn("failing test", section(read(os.path.join(REFERENCES, "stage-briefs.md")), "Every stage"))
+
+    # A size always runs as the workflow, so no text offers to run its stages as agents sent by hand or alone.
+    def test_stages_only_run_in_the_workflow(self):
+        cycle = read(os.path.join(REFERENCES, "cycle.md")).splitlines()
+
+        self.assertFalse([line for line in cycle if line.startswith(("| Subagents", "| No subagents"))])
+        self.assertNotIn("Without the workflow", read(os.path.join(REFERENCES, "stage-briefs.md")))
+        self.assertNotIn("fix agent", read(os.path.join(REFERENCES, "reflow.md")))
+
+    # A size is a level of the workflow, so naming one starts a run at its first stage and never the agents alone.
+    def test_size_starts_the_workflow_at_its_first_stage(self):
+        size_and_path = section(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path")
+
+        for term in ["first stage", "yourself", "in the middle", "already staged"]:
+            with self.subTest(term=term):
+                self.assertIn(term, size_and_path)
+        resume = section(read(os.path.join(REFERENCES, "cycle.md")), "Resume")
+        self.assertIn("doesn't change where the run starts", resume)
+
+    # Work already in the tree still starts at Build. Its test passes at once, so Build needs a way to show the failure
+    # without the fix that leaves the user's tree as it was.
+    def test_build_shows_the_failure_of_a_fix_already_in_the_tree(self):
+        build = section(read(os.path.join(REFERENCES, "stage-briefs.md")), "build")
+
+        self.assertRegex(build, r"already in (the )?tree")
+        for term in ["reverse-apply", "stash"]:
+            with self.subTest(term=term):
+                self.assertIn(term, build)
+
+    # The failing test first holds in every stage and by hand, so SKILL.md states it once and the briefs point at it.
+    def test_failing_test_first_is_1_ground_rule(self):
+        skill = read(os.path.join(WORK_LOOP, "SKILL.md"))
+
+        self.assertEqual(skill.count("Ground rule"), 1)
+        self.assertIn("Ground rule", section(skill, "7. Commit loop"))
+        self.assertIn("work-loop/SKILL.md` §7", section(read(os.path.join(REFERENCES, "stage-briefs.md")), "Every stage"))
+
+    # A package or code that already exists can shrink what the repo owns, so the PR plan looks for one every time.
+    def test_pr_plan_checks_for_packages(self):
+        plan = section(read(os.path.join(WORK_LOOP, "SKILL.md")), "6. PR plan")
+
+        self.assertRegex(plan, r"package[^\n]*\(design-research §2\)")
+
+    # Trivial work goes by hand and has no size, so the size table only has the levels of the workflow.
+    def test_size_table_has_no_trivial_row(self):
+        skill = read(os.path.join(WORK_LOOP, "SKILL.md"))
+        rows = [line.split("|")[1].strip() for line in section(skill, "Size and path").splitlines()
+                if line.startswith("| ")][1:]
+
+        self.assertEqual(rows, ["S", "M", "L"])
+        depth = section(read(os.path.join(ROOT, "skills", "design-research", "SKILL.md")), "1. Depth")
+        self.assertNotIn("| trivial |", depth)
+
+
 class Sync(unittest.TestCase):
     # The cost line and the workflow are 2 sources of truth for the number of agents of each size. Harden runs 2
     # agents and Review 1 per lens.
@@ -157,6 +215,20 @@ class Sync(unittest.TestCase):
                 self.assertEqual([stage for stage, _ in agent_rows], stages[size])
                 review = dict(agent_rows)["review"]
                 self.assertTrue(review.startswith(f"{len(lenses[size])} agent"), review)
+
+    # The size table of SKILL.md is what the driver reads, so its stages and reviewers match the workflow.
+    def test_size_table_matches_the_workflow(self):
+        stages, lenses = workflow_sizes()
+        skill = read(os.path.join(WORK_LOOP, "SKILL.md"))
+        rows = [line.split("|")[1:-1] for line in section(skill, "Size and path").splitlines() if line.startswith("| ")][1:]
+        for size, _, listed in rows:
+            size = size.strip()
+            items = [item.strip() for item in listed.split(", ")]
+            with self.subTest(size=size):
+                for item in items:
+                    self.assertRegex(item, r"^(Plan|Plan in depth|Build|Harden|Review \(\d reviewers?\)|Fix)$")
+                self.assertEqual([item.split()[0].lower() for item in items], stages[size])
+                self.assertIn(f"Review ({len(lenses[size])} reviewer", listed)
 
 
 class Links(unittest.TestCase):

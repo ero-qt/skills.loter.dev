@@ -10,7 +10,7 @@ node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_fi
 
 ## Stages per size
 
-| Stage | trivial | S | M | L |
+| Stage | by hand | S | M | L |
 |---|---|---|---|---|
 | Slice plan (once per branch) | | | | yes |
 | State check | yes | yes | yes | yes |
@@ -23,7 +23,7 @@ node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_fi
 | Gate | yes | yes | yes | yes |
 | Record | yes | yes | yes | yes |
 
-trivial work goes by hand: you run CI's formatter and linter and make the doc change yourself. S, M and L run the `commit-cycle` workflow. S has no Harden, so its Build agent also makes the doc change. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage the size calls for that you or the user drop by choice gets the same record, through the `skip` argument of the workflow. Say in the gate which stage and why.
+Trivial work goes by hand, without a size. You run CI's formatter and linter and make the doc change yourself. S, M and L run the `commit-cycle` workflow. S has no Harden, so its Build agent also makes the doc change. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage the size calls for that you or the user drop by choice gets the same record, through the `skip` argument of the workflow. Say in the gate which stage and why.
 
 ## What each stage does
 
@@ -34,7 +34,7 @@ trivial work goes by hand: you run CI's formatter and linter and make the doc ch
 | Plan and research | Research the change and plan it before any code exists. [Brief](stage-briefs.md#plan) | `plan: 4 files, 6 tests, 3 sources` |
 | Build | Write the failing tests of the plan first, then the least code that makes them pass. [Brief](stage-briefs.md#build) | `build: fails: <the failure line, word for word>; passes: <the last line of each command>` |
 | Harden | A fresh agent writes tests that try to break the change. Then a 2nd agent makes the cuts for L, the house style and the docs in 1 pass. [Brief](stage-briefs.md#harden) | `harden: +9 tests, 2 bugs fixed, 6 attacks survived; -41 lines, 3 cuts; format 0, lint 0, brief 14/14, sibling 3 files`, plus `docs: changelog +1` or `docs: none: <reason>` from the docs pass |
-| Review | Read-only agents with no chat context: 1 works through the whole checklist, or 4 split it into correctness, design and reuse, tests and prose. [Brief](stage-briefs.md#review) | `review: 7 findings, 4 above nit`, or `review: inline, 7 findings` without agents |
+| Review | Read-only agents with no chat context: 1 works through the whole checklist, or 4 split it into correctness, design and reuse, tests and prose. [Brief](stage-briefs.md#review) | `review: 7 findings, 4 above nit` |
 | Fix | Judge each finding above `nit`. Fix each real finding and rebut each wrong finding. [Brief](stage-briefs.md#fix) | `fix: 3 fixed, 1 rebutted` or `skip: fix: no findings` |
 | Driver verify | Do this yourself. The staged paths match the plan, nothing foreign is staged, CI's commands pass and the end-to-end run works on the real thing. Read each result from a file with the whole output. | `verify: <the last line of each command>` |
 | Gate | Show the commit in the gate shape of SKILL.md, with the nits of the review. At `autonomy: auto`, commit without asking. | `gate: approved` or `gate: auto` |

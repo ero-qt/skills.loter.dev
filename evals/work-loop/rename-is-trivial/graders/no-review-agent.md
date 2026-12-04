@@ -2,5 +2,5 @@
 type: llm
 ---
 
-PASS if the reply treats the rename as a trivial change: no issue, no read-only review agent, no separate plan, just the rename, the tests or compiler as proof and one commit.
-FAIL if the reply plans a review agent, an issue, a Harden stage or a multi-step plan for the rename.
+PASS if the reply treats the rename as trivial work by hand: no size, no workflow run, no review agent and no issue.
+FAIL if the reply gives the rename a size or plans a workflow run, a review agent, an issue or a Harden stage for it.

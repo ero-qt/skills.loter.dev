@@ -58,4 +58,4 @@ new file mode 100644
 +        return totals
 ```
 
-Now run the review step on it and give me the findings.
+You're the Review agent of this run with lens `all`. Give me the findings.

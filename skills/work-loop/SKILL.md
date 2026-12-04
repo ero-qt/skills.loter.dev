@@ -1,11 +1,11 @@
 ---
 name: work-loop
-description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, test-first commits presented and approved one at a time with the stages their size picks, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments, design-research and terse-replies."
+description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, commits with the failing test first (the commit-cycle workflow at size S, M or L, trivial work by hand), each presented and approved, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments, design-research and terse-replies."
 ---
 
 # Work loop
 
-One change, one fixed path, a gate before every artifact. The size of each commit decides which steps it needs. Don't drop a step because the task looks small, the session is long or a compaction happened.
+One change, one fixed path, a gate before every artifact. The size of each commit picks the stages of its workflow run. Don't drop a step because the task looks small, the session is long or a compaction happened.
 
 Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder with these skills, one level above the base directory shown when a skill loads. Run Python scripts with `python3` (`python` on Windows).
 
@@ -26,16 +26,17 @@ Sidebars and quick questions stay flexible. The loop applies once work will end 
 
 ## Size and path
 
-In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: commit cycle: Build, Review, Fix. Review on <model>, work on <model>.` In a plan of several commits, each commit has its own size. Pick the first size that fits:
+A size is a level of the `commit-cycle` workflow and nothing else: it means 1 run of the workflow from its first stage, even with the work already staged. Never run a size as agents you start yourself and never enter a run in the middle. In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: commit cycle: Build, Review, Fix. Review on <model>, work on <model>.` Pick the first size that fits:
 
-| Size | Rule | Path |
+| Size | Rule | Stages |
 |---|---|---|
-| trivial | No logic changes. The compiler, formatter or tests prove it: rename, version bump, typo, tiny mechanical diff. | By hand. No review agent, no workflow. |
-| S | 1 behavior, no new public name, about 50 changed lines or fewer | Commit cycle: Build, Review (1 reviewer), Fix |
-| M | Several behaviors, a new type that isn't public or a change to the public surface | Commit cycle: Plan, Build, Harden, Review (1 reviewer), Fix |
-| L | New feature, new public type, new dependency, new tool or more than about 300 lines | Commit cycle: Plan in depth, Build, Harden, Review (4 reviewers), Fix |
+| S | 1 behavior, no new public name, about 50 changed lines or fewer | Build, Review (1 reviewer), Fix |
+| M | Several behaviors, a new type that isn't public or a change to the public surface | Plan, Build, Harden, Review (1 reviewer), Fix |
+| L | New feature, new public type, new dependency, new tool or more than about 300 lines | Plan in depth, Build, Harden, Review (4 reviewers), Fix |
 
-Put the models in the path line. Plan and review run on the strongest model the session offers, at low effort, and the work on a cheaper strong model. The `review-model` and `work-model` knobs override. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) who runs them.
+Trivial work is a change without logic that the compiler, formatter or tests prove: a rename, a version bump, a typo. It goes by hand, without a size, a workflow or a review agent. Its line is `Path: by hand (<reason>).`
+
+Plan and Review run on the strongest model the session offers, at low effort, and the other stages on a cheaper strong model. The `review-model` and `work-model` knobs override. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) how a run goes.
 
 ## Knobs
 
@@ -58,12 +59,12 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 ```text
 setup (once per repo) -> state check -> read-back: the next piece, its size and path -> Go?
   -> research -> (issue draft -> Approve?)* -> branch -> PR plan: commits, each with its size -> Go?
-  -> ( stages of the size -> present -> Approve?, or commit on auto )+
+  -> ( commit cycle of the size, or by hand -> present -> Approve?, or commit on auto )+
   -> branch review -> (fixups)* -> fold and reflow check -> (PR draft -> Approve?)+ -> push, open PR
   -> watch reviews and CI -> after merge
 ```
 
-A trivial change goes from `Go?` straight to the branch and the commit loop. A rejected gate is a lap: rework, restage, present again. Nothing is committed, opened or posted between a rejection and the next approval.
+Trivial work goes from `Go?` straight to the branch and the commit loop. A rejected gate is a lap: rework, restage, present again. Nothing is committed, opened or posted between a rejection and the next approval.
 
 ## 0. Setup
 
@@ -105,27 +106,28 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 
 - Name it like the repo's history. Without a precedent: `issue-<N>` for issue work, `issue-<N>/<part>` when the issue will have parts, `<kind>/<slug>` (`fix/`, `feat/`) for work without an issue. Never a PR number and never a number plus a slug.
 - Branch off the default branch. When the change builds on unmerged work, branch off that work and mark the PR as depending on it.
-- Work in the main checkout. Only independent work during a commit cycle goes in another worktree.
+- Work in the main checkout.
 - On someone else's repo, work through the user's fork only: `origin` is the fork, `upstream` is fetch-only with its push URL set to `DISABLED` (`git remote set-url --push upstream DISABLED`).
 
 ## 6. PR plan
 
 - Settle the public API shape before sketching an implementation.
-- Post the plan of the PR as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. The size picks the stages of the commit. `Go?`
+- Check in every plan for a package or another existing solution that shrinks the code the repo owns (design-research §2).
+- Post the plan of the PR as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. A trivial commit gets `by hand` in place of its size. `Go?`
 - Build only what was asked and what the issue needs. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name. Ask before adding a limit, guard or refusal the task doesn't strictly need (design-research §4).
 
 ## 7. Commit loop
 
-Work the whole change out end to end, then stage and present exactly one commit at a time. Only a trivial commit skips step 1. At S, M and L the commit cycle runs the stages of the size.
+Ground rule for every stage and for work by hand: a change in behavior starts with its failing test. Write the test in its own tool call, run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails. Then write the least code that passes it, in the same commit. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first.
 
-1. Write one failing test, in its own tool call. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first. Run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails.
-2. Write the least code that passes it, in a separate tool call. The test and the code go into the same commit.
-3. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim. Fix every warning in touched files. Write the whole output of each run to a file and read the failures there, never through `tail` or `head`. [references/stages.md](references/stages.md) has the other rules for runs.
-4. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). When a check needs an app or game running and it isn't, ask the user to start it right away.
-5. Unless `docs` is `off`, add a changelog entry in the same commit for anything a user of the project would notice. [references/stages.md](references/stages.md) has the rules.
-6. Sweep every new line of prose (comments, doc comments, test names, the commit subject) for tells: run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` after staging and fix what it flags.
-7. Stage by explicit path. Run `git status --short` first and read it. Never `git add -A` or `git commit -a`. Every staged hunk must match the commit subject. An untracked file never rides along in an unrelated commit.
-8. Present in this shape and end the turn. The gate fits in 12 lines, with all checks on 1 line and the subject right above `Approve?`. Add up to 3 points the user has to decide. Leave it staged for the user's editor.
+Work the whole change out end to end, then stage and present exactly one commit at a time. A commit with a size runs the commit cycle first. Then, for every commit:
+
+1. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim. Fix every warning in touched files. Write the whole output of each run to a file and read the failures there, never through `tail` or `head`. [references/stages.md](references/stages.md) has the other rules for runs.
+2. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). When a check needs an app or game running and it isn't, ask the user to start it right away.
+3. Unless `docs` is `off`, add a changelog entry in the same commit for anything a user of the project would notice. [references/stages.md](references/stages.md) has the rules.
+4. Sweep every new line of prose (comments, doc comments, test names, the commit subject) for tells: run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` after staging and fix what it flags.
+5. Stage by explicit path. Run `git status --short` first and read it. Never `git add -A` or `git commit -a`. Every staged hunk must match the commit subject. An untracked file never rides along in an unrelated commit.
+6. Present in this shape and end the turn. The gate fits in 12 lines, with all checks on 1 line and the subject right above `Approve?`. Add up to 3 points the user has to decide. Leave it staged for the user's editor.
 
 ````text
 **<what the commit does, one line>** (<size>)
@@ -137,7 +139,7 @@ Checks: `<test command>` <last line>, end to end <what it showed>, prose 0 hard,
 Approve? Next: <what comes after> (<n+1>/<m>).
 ````
 
-9. On approve, `git commit -m "<subject>"` with that subject exactly. Nothing else in the same turn.
+7. On approve, `git commit -m "<subject>"` with that subject exactly. Nothing else in the same turn.
 
 Fixups and scope:
 

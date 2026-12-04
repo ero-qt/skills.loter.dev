@@ -1,6 +1,6 @@
 # Stage briefs
 
-Each section is the brief of 1 stage agent. The `commit-cycle` workflow starts the plugin's `stage-<section>` agent for each stage, like `work-loop:stage-build`, and that agent reads its section here. The stage agents come with repo-writing and code-comments loaded. Without the workflow, start the same agent for each stage with the inputs below. Paste the section into the prompt only when the plugin's agents aren't there.
+Each section is the brief of 1 stage agent. The `commit-cycle` workflow starts the plugin's `stage-<section>` agent for each stage, like `work-loop:stage-build`, and that agent reads its section here. The stage agents come with repo-writing and code-comments loaded.
 
 ## Every stage
 
@@ -14,6 +14,7 @@ The driver passes every stage agent these inputs:
 
 Rules for every stage:
 
+- A change in behavior starts with its failing test (`<skills>/work-loop/SKILL.md` §7).
 - Don't commit, push, tag or delete anything and don't touch a remote.
 - Stage only by explicit path. Never `git add -A`, `git add .` or `git commit -a`.
 - Run each CI command as given into its own log file and read the log. Don't start any other long process.
@@ -26,7 +27,7 @@ Rules for every stage:
 Research the change and plan it before any code exists. The plan agent also has design-research loaded.
 
 1. Read the spec, the files the change touches, their callers, their tests and the sibling of each touched part.
-2. Follow design-research: §1 for the depth, §2 for where to look, §4 for the design. When the spec contains the path of a findings file, read it first and build on it. Return what you found in `research` instead of writing the file.
+2. Follow design-research: §1 for the depth, §2 for where to look, §4 for the design. Check §2 items 3 to 5 every time for what shrinks the code the repo owns. When the spec contains the path of a findings file, read it first and build on it. Return what you found in `research` instead of writing the file.
 3. Settle the public shape: names, parameters in a sensible order and what each returns.
 4. List the failing tests in the order you'd write them, each with the fact it pins.
 
@@ -38,7 +39,7 @@ Write the failing tests of the plan first, then the least code that makes them p
 
 1. Write the tests in their own edit. When the code they call doesn't exist yet, add a stub that compiles and does nothing, because a compile error isn't a failing test.
 2. Run the narrow test command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
-3. A test that passes on its first run doesn't pin anything. Rewrite it until it fails for the reason in the plan. When no test fails for that reason, stop here and return an empty `assertion`.
+3. A test that passes on its first run doesn't pin anything. Rewrite it until it fails for the reason in the plan. When no test fails for that reason, stop here and return an empty `assertion`. When the resume note lists the fix as already in the tree, take the `assertion` from a run against the code without it: reverse-apply the fix hunks by path, run the narrow test and apply them again. Never stash or check out the whole tree for it.
 4. Write the least code that makes the tests pass. Change only what the plan lists. Don't add an option, a helper or a check that the plan and the tests don't call for.
 5. Run every CI command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
 6. Stage the changed files by path.

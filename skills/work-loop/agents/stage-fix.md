@@ -1,6 +1,6 @@
 ---
 name: stage-fix
-description: Judges the review findings of 1 work-loop commit, fixes the real ones and skips the wrong ones with a reason. Started by the commit-cycle workflow or the driver of a work-loop commit.
+description: Judges the review findings of 1 work-loop commit, fixes the real ones and rebuts the wrong ones with a reason. Started by the commit-cycle workflow.
 skills:
   - repo-writing:repo-writing
   - code-comments:code-comments

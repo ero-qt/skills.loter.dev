@@ -17,13 +17,13 @@ The size of the change picks how deep you go. work-loop picks the size in the re
 
 | Size | Depth |
 |---|---|
-| trivial | none |
+| trivial work (no size) | none |
 | S | sibling code and prior art for the 1 behavior, in your head, without a file |
 | M | the whole list, short, with the findings in the plan |
 | L, a port, a new dependency or a new public type | the whole list in full, a findings file and the other ways compared |
 | a question whether a tool or library can do something | the docs and installed skills of §2 first, then answer |
 
-The design decisions of §4 apply at every size, trivial and S too.
+The design decisions of §4 apply at every size and for trivial work too.
 
 A quick look at the code to understand the request is fine before the read-back. Deeper research starts after the user approved the read-back.
 
