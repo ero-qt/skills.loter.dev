@@ -39,7 +39,7 @@ Return `files`, `publicShape`, `tests` (each with `name` and `pins`), `risks` an
 Write the failing tests of the plan and nothing else.
 
 1. Write the tests in their own edit. When the code they call doesn't exist yet, add a stub that compiles and does nothing, because a compile error isn't a red test.
-2. Run the narrow test command and read the log.
+2. Run the narrow test command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
 3. A test that passes on its first run doesn't pin anything. Rewrite it until it fails for the reason the plan gives.
 
 Return `command`, `tests` and `assertion`: the failure line from the log, quoted word for word, like `test_parses_empty_file: expected 0 but was 1`. When no test fails for the planned reason, return an empty `assertion` and the commit stops there.
@@ -49,7 +49,7 @@ Return `command`, `tests` and `assertion`: the failure line from the log, quoted
 Write the least code that makes the red tests pass.
 
 1. Change only what the plan lists. Don't add an option, a helper or a check that the plan and the tests don't call for.
-2. Run every CI command and read each log.
+2. Run every CI command. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
 3. Stage the changed files by path.
 
 Return `green` (true when every command passed), `commands` (each with `command` and `lastLine`) and `staged` (the paths).
@@ -70,7 +70,7 @@ Write tests that try to break the staged change. You didn't write the code, so d
 
 - Pick the angles where 2 parts of the change can really disagree. Don't write a test for an argument check that the type or the caller already rules out.
 - Add a test for each rule of the spec that doesn't have one yet.
-- A new test that fails is a bug in the code. Fix the code, not the test, then run the CI commands again.
+- A new test that fails is a bug in the code. Fix the code, not the test, then run the CI commands again. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
 
 Return `testsAdded`, `bugsFixed` (each with `test` and `fix`) and `green`.
 
@@ -100,7 +100,7 @@ Go through the review findings above `nit` 1 by 1 and judge each on its merits. 
 
 - A real finding gets fixed, with a test first when it changes behavior.
 - A wrong finding gets rebutted, with 1 line on why.
-- Run the CI commands and the prose check again and stage by path.
+- Run the CI commands and the prose check again and stage by path. Write the whole output to a log file and read the failures from it, never through `tail` or `head`.
 
 Return `fixed` (each with `finding` and `change`), `rebutted` (each with `finding` and `why`) and `green`.
 

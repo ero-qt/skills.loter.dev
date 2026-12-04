@@ -11,7 +11,7 @@ Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder wi
 
 Once loaded, the loop stays on for the rest of the session. After a compaction or a resume, reread this file and any handoff or state notes before the next action. Every reply during loop work shows the current step by its heading and the progress inside it (`step: commit loop, commit 2/4`).
 
-Sidebars, quick questions and exploration stay flexible. The loop applies once work will end in a commit, an issue, a PR or a comment.
+Sidebars and quick questions stay flexible. The loop applies once work will end in a commit, an issue, a PR or a comment.
 
 ## Gates
 
@@ -118,7 +118,7 @@ Work the whole change out end to end, then stage and present exactly one commit 
 
 1. Write one failing test, in its own tool call. For a fix whose failure CI already shows (a lint error, a type error), that failing CI job is the failing test: reproduce it locally first. Run it and confirm it fails for the intended reason. A test that passes on its first run gets rewritten until it fails.
 2. Write the least code that passes it, in a separate tool call. The test and the code go into the same commit.
-3. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim, not a narrower variant. Fix every warning in touched files. [references/stages.md](references/stages.md) has the rules for running tests and builds.
+3. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim. Fix every warning in touched files. Write the whole output of each run to a file and read the failures there, never through `tail` or `head`. [references/stages.md](references/stages.md) has the other rules for runs.
 4. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). Passing tests and a hand-run equivalent are not enough. When a check needs an app or game running and it isn't, ask the user to start it right away.
 5. Unless `docs` is `off`, add a changelog entry in the same commit for anything a user of the project would notice. [references/stages.md](references/stages.md) has the rules.
 6. Sweep every new line of prose (comments, doc comments, test names, the commit subject) for tells: run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` after staging and fix what it flags.
@@ -172,7 +172,7 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 - Ask before any download or install and state the file, the source and the size. First check that a command can't install silently (`rustup toolchain list`, `cargo --offline`, `npm` without `-g`, no global installs ever). Check free disk space before anything large.
 - Never push unless told. Never push the default branch. Push only to the remote the user set up.
 - Deleting anything (files, branches, releases, assets) needs the user's OK, except a merged branch at `cleanup: auto`. Never revert, check out, stash or overwrite a change you didn't make. Restore by exact path, never by directory.
-- Treat the uncommitted changes you made as yours. Never call your own work the user's ("your change", "your pin").
+- Treat the uncommitted changes you made as yours. Never call your own work the user's.
 - Edit with the Edit tool. Preserve each file's encoding, BOM and line endings. After any scripted edit, check for NUL bytes and changed line endings.
 - Before a multi-agent fan-out, state the agent count and model in one line and get a yes. Keep the agents running at once to 9 or fewer. Run agents that build or test one at a time with capped parallelism. Read-only agents may run together but must not start processes.
 - Signed commits: run a normal `git commit` and wait for the user to enter the passphrase. Never kill it early and never fall back to unsigned.

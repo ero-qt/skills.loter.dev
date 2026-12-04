@@ -44,7 +44,7 @@ trivial and S go by hand, with 1 read-only review agent for S. M and L run the `
 | Fix | Judge each finding above `nit`. Fix each real finding and rebut each wrong finding. [Brief](stage-briefs.md#fix) | `fix: 3 fixed, 1 rebutted` or `fix: none, 0 findings above nit` |
 | Simplify | Cut what can go from the diff, with both sizes for each cut. [Brief](stage-briefs.md#simplify) | `simplify: -41 lines` or `simplify: none` with what you checked |
 | House style | Run the formatter and the linter, then check the diff against the house brief and each sibling. [Brief](stage-briefs.md#style) | `style: format 0, lint 0, brief 14/14, sibling 3 files` |
-| Driver verify | Do this yourself. The staged paths match the plan, nothing foreign is staged, CI's commands pass and the end-to-end run works on the real thing. | `verify: <the last line of each command>` |
+| Driver verify | Do this yourself. The staged paths match the plan, nothing foreign is staged, CI's commands pass and the end-to-end run works on the real thing. Read each result from a file with the whole output. | `verify: <the last line of each command>` |
 | Gate | Show the commit in the gate shape of SKILL.md, with the nits of the review. At `autonomy: auto`, commit without asking. | `gate: approved` or `gate: auto` |
 | Record | Commit and tick the commit in the plan. | `commit: a1b2c3d` |
 

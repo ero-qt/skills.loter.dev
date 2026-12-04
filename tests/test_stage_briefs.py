@@ -77,6 +77,17 @@ class StageBriefs(unittest.TestCase):
         self.assertEqual(angles, ["Boundaries", "Malformed input", "Concurrency", "Platform", "Resources",
                                   "2 sources of truth", "Order and state"])
 
+    # A run cut off with tail or head hides the failure and costs a rerun, so every brief of a stage that runs tests asks for the whole output.
+    def test_stages_that_run_tests_keep_the_whole_output(self):
+        briefs = read(os.path.join(REFERENCES, "stage-briefs.md"))
+        for stage in ["red", "implement", "adversarial", "fix"]:
+            with self.subTest(stage=stage):
+                section = briefs.split(f"## {stage}\n", 1)[1].split("\n## ", 1)[0]
+                self.assertIn("whole output", section)
+        rows = [line for line in read(os.path.join(REFERENCES, "stages.md")).splitlines()
+                if line.startswith("| Driver verify")]
+        self.assertTrue(any("whole output" in row for row in rows))
+
 
 class Links(unittest.TestCase):
     # A link to a file that doesn't exist sends Claude to read nothing.
