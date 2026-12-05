@@ -6,12 +6,12 @@ Skills for Claude Code that make it work on a repository like a careful contribu
 
 ```text
 /plugin marketplace add ero-qt/skills.loter.dev
-/plugin install repo-writing@ero-qt-skills
-/plugin install code-comments@ero-qt-skills
-/plugin install terse-replies@ero-qt-skills
-/plugin install design-research@ero-qt-skills
-/plugin install work-loop@ero-qt-skills
-/plugin install work-ethic@ero-qt-skills
+/plugin install repo-writing@skills.loter.dev
+/plugin install code-comments@skills.loter.dev
+/plugin install terse-replies@skills.loter.dev
+/plugin install design-research@skills.loter.dev
+/plugin install work-loop@skills.loter.dev
+/plugin install work-ethic@skills.loter.dev
 ```
 
 `repo-writing` needs [Vale](https://vale.sh) for its full check.
