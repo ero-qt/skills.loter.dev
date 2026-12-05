@@ -50,7 +50,7 @@
     },
     {
       "name": "design-research",
-      "description": "Looks in a fixed list of places before a change is planned and settles its design, with the platform's default first and no limit or check on input that the change doesn't strictly need.",
+      "description": "Looks in a fixed list of places before a change is planned and settles its design, with the platform's default first, no limit or check on input that the change doesn't strictly need and 1 shared definition for a value that several parts need.",
       "source": "./",
       "strict": false,
       "license": "0BSD",
