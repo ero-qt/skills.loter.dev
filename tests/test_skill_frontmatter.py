@@ -42,6 +42,15 @@ class Frontmatter(unittest.TestCase):
                 self.assertNotIn(": ", description)
                 self.assertNotIn(" #", description)
 
+    def test_description_fits_the_spec_limit(self):
+        # The Agent Skills spec caps the description at 1024 characters, and hosts that follow it reject or cut longer text.
+        for path in glob.glob(os.path.join(SKILLS, "*", "SKILL.md")):
+            description = frontmatter(path)["description"]
+            if description[:1] in ("'", '"'):
+                description = description[1:-1]
+            with self.subTest(path=path):
+                self.assertLessEqual(len(description), 1024)
+
 
 if __name__ == "__main__":
     unittest.main()
