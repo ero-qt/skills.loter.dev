@@ -1,13 +1,13 @@
 # Stage briefs
 
-1 section = brief of 1 stage agent. `commit-cycle` workflow starts plugin's `stage-<section>` agent per stage, like `work-loop:stage-build`, and that agent reads its section here. Stage agents come with repo-writing and code-comments loaded.
+1 section = brief of 1 stage agent. Each work-loop workflow (`commit-s`, `commit-m`, `commit-l`, `pr-m`, `pr-l`) starts plugin's `stage-<section>` agent per stage, like `work-loop:stage-build`. That agent reads its section here. Stage agents come with repo-writing and code-comments loaded.
 
 ## Every stage
 
 Inputs from driver:
 
 - Commit subject and size, S, M or L.
-- Spec: task in user's words, or path of issue or plan it comes from. Run without Plan (S, M at scope `commit`): spec = plan: entry of PR plan.
+- Spec: task in user's words, or path of issue or plan it comes from. Run without Plan (`commit-s`, `commit-m`): spec = plan: entry of PR plan.
 - Path of house brief. Read first, follow every line.
 - Commit plan, once plan stage or driver has one.
 - CI commands word for word, diff base.
@@ -29,8 +29,9 @@ Every writing agent ends with it: trivial work agent, Build, both Harden agents,
 1. Stage by explicit path. Never `git add -A`, `git add .`, `git commit -a`.
 2. Prose check (`python3 <skills>/repo-writing/scripts/prose_check.py --staged`), linter, formatter. Restage what they change.
 3. Tests: every CI command as given, whole output of each into own log file. Read log, never through `tail` or `head`. Only with `Tests: affected` in prompt: narrow commands for touched area instead.
-4. Red anywhere: fix code or tests, start again at 1. Repeat until green.
-5. Can't get green: return `green: false` and `reason`. Run stops.
+4. Command started in background: wait until it ends and read its log before return.
+5. Red anywhere: fix code or tests, start again at 1. Repeat until green.
+6. Can't get green: return `green: false` and `reason`. Run stops.
 
 Review never runs it: read-only. Scope `commit`: hand back staged, never commit. Scope `pr`: chain before each commit, committed work checked by `git diff <base>..HEAD | sed -n 's/^+//p' | python3 <skills>/repo-writing/scripts/prose_check.py`.
 
@@ -45,7 +46,7 @@ Research change, plan it before any code exists. Plan agent also has design-rese
 
 Return `files`, `publicShape`, `tests` (each `name`, `pins`), `risks`, `docs` (changelog, readme, agents file or package metadata change affects, empty when none), `research` (each `source`, `date`, `finding`) and `angles` (where change most likely breaks, for attack of Harden, empty when none). `research` never empty: "searched X, found nothing" counts.
 
-At scope `pr`: prompt lists commits of series. Plan every commit, also return `commits`, 1 entry per commit in same order, each `subject`, `size`, `files`, `tests`.
+At scope `pr`: prompt lists commits of series. Plan every commit, also return `commits`, 1 entry per commit in same order, each `subject`, `files`, `tests`.
 
 ## build
 

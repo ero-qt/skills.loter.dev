@@ -1,6 +1,6 @@
 ---
 name: stage-plan
-description: Researches and plans 1 commit of the work-loop commit cycle before any code exists. Started by the commit-cycle workflow.
+description: Researches and plans 1 commit of the work-loop commit cycle before any code exists. Started by the work-loop workflows.
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 skills:
   - repo-writing:repo-writing

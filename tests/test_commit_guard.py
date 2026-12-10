@@ -11,7 +11,7 @@ import unittest
 # `python -m unittest tests.test_commit_guard` from the repo root doesn't put this folder on the path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_commit_cycle import polished, proof, run
+from test_commit_workflows import polished, proof, run
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills", "work-loop", "scripts"))
@@ -313,8 +313,8 @@ class CommitGuard(unittest.TestCase):
 
         self.assert_denied(self.guard(), "docs")
 
-    # The commit-cycle workflow writes the docs record, so its form has to clear this check.
-    def test_docs_record_of_the_commit_cycle_clears_the_docs_check(self):
+    # The work-loop workflows write the docs record, so its form has to clear this check.
+    def test_docs_record_of_the_workflows_clears_the_docs_check(self):
         self.set_knobs(docs="on")
         self.stage("parser.py", "x = 1\n")
         replies = polished(docs=[{"file": "CHANGELOG.md", "none": "internal refactor"}])
@@ -572,8 +572,8 @@ class CommitGuard(unittest.TestCase):
 
 class RunByName(unittest.TestCase):
     # CI runs the folder, but a single test also gets run by its dotted name from the repo root.
-    def test_test_that_uses_the_commit_cycle_runs_by_its_dotted_name(self):
-        name = "tests.test_commit_guard.CommitGuard.test_docs_record_of_the_commit_cycle_clears_the_docs_check"
+    def test_test_that_uses_the_workflows_runs_by_its_dotted_name(self):
+        name = "tests.test_commit_guard.CommitGuard.test_docs_record_of_the_workflows_clears_the_docs_check"
         result = subprocess.run([sys.executable, "-m", "unittest", name], cwd=ROOT, capture_output=True,
                                 encoding="utf-8")
 
