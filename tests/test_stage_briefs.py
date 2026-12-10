@@ -1,14 +1,19 @@
 """Tests for the stage briefs and the links of the work-loop skill, run with `python3 -m unittest`."""
 
 import glob
+import json
 import os
 import re
+import shutil
+import subprocess
 import unittest
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 WORK_LOOP = os.path.join(ROOT, "skills", "work-loop")
 REFERENCES = os.path.join(WORK_LOOP, "references")
-WORKFLOW = os.path.join(WORK_LOOP, "workflows", "commit-cycle.js")
+# The shared body of the workflow scripts and the generator that writes them with the config of each workflow.
+BODY = os.path.join(WORK_LOOP, "scripts", "workflow-body.js")
+GENERATOR = os.path.join(WORK_LOOP, "scripts", "generate-workflows.js")
 # Stages whose agents write files. Each ends with the closing chain of "Every stage".
 WRITING = ["build", "harden", "fix"]
 
@@ -41,22 +46,20 @@ def section(text, heading):
     return text.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
 
 
-# Returns the stages of each size and the review lenses of each size from the workflow script.
-def workflow_sizes():
-    return workflow_stages()[0], workflow_stages()[2]
+# Returns the config of each workflow by name, with the scope, the size, the stages and the lenses. Skips the test
+# without node, which tests/test_commit_workflows.py requires in CI.
+def workflows():
+    if shutil.which("node") is None:
+        raise unittest.SkipTest("node is not installed")
+    listed = json.loads(subprocess.run(["node", GENERATOR, "--json"], capture_output=True, encoding="utf-8",
+                                       check=True).stdout)
+    return {workflow["meta"]["name"]: workflow["config"] for workflow in listed}
 
 
-# Returns the stages of each size at scope commit, at scope pr and the review lenses of each size. PR_STAGES puts
-# plan in front of the stages of the sizes it lists.
-def workflow_stages():
-    script = read(WORKFLOW)
-    stages = dict(re.findall(r"^  (\w): \[([^\]]*)\]", script.split("const STAGES = {", 1)[1].split("\n}", 1)[0], re.M))
-    lenses = dict(re.findall(r"(\w): \[([^\]]*)\]", script.split("const LENSES = {", 1)[1].split("}", 1)[0]))
-    names = lambda items: re.findall(r"'(\w+)'", items)
-    commit = {size: names(items) for size, items in stages.items()}
-    planned = re.findall(r"(\w): \['plan', \.\.\.STAGES\.\1\]", script.split("const PR_STAGES = ", 1)[1].split("\n", 1)[0])
-    pr = {size: ["plan"] + listed if size in planned else listed for size, listed in commit.items()}
-    return commit, pr, {size: names(items) for size, items in lenses.items()}
+# Counts the agents of a workflow other than Build. Harden runs 2 agents and Review 1 per lens.
+def agents_besides_build(config):
+    return sum({"harden": 2, "review": len(config["lenses"])}.get(stage, 1) for stage in config["stages"]
+               if stage != "build")
 
 
 def closing_chain(briefs):
@@ -227,10 +230,10 @@ class SizesAndTheWorkflow(unittest.TestCase):
 
         self.assertRegex(plan, r"package[^\n]*\(design-research §2\)")
 
-    # The read-back says what 1 run covers, so the user sees a run of the whole PR before it starts.
-    def test_path_line_has_the_scope(self):
-        self.assertRegex(section(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path"), r"Path: [^`\n]*scope commit")
-        self.assertRegex(section(read(os.path.join(REFERENCES, "cycle.md")), "Scope"), r"path line[^\n]*scope")
+    # The read-back shows the workflow. The user sees a run of the whole PR before it starts.
+    def test_path_line_shows_the_workflow(self):
+        self.assertRegex(section(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path"), r"Path: commit-s: ")
+        self.assertRegex(section(read(os.path.join(REFERENCES, "cycle.md")), "Scope"), r"path line[^\n]*shows the workflow")
 
     # Each stage agent only reads its own section and "Every stage", so each one that works differently at scope pr
     # has its part there. Harden and Fix only need the fixup rule of "Every stage".
@@ -258,60 +261,89 @@ class SizesAndTheWorkflow(unittest.TestCase):
 
 
 class Sync(unittest.TestCase):
-    # The cost line and the workflow are 2 sources of truth for the number of agents of each size. Harden runs 2
-    # agents and Review 1 per lens.
-    def test_cost_matches_the_agents_of_the_workflow(self):
-        stages, lenses = workflow_sizes()
+    # The cost line and the workflows are 2 sources of truth for the number of agents of each workflow. A pr workflow
+    # adds 1 Build agent per commit.
+    def test_cost_matches_the_agents_of_the_workflows(self):
+        configs = workflows()
         cost_line = section(read(os.path.join(REFERENCES, "cycle.md")), "Cost")
-        cost = dict(re.findall(r"\b[Aa]n? ([SML]) commit (?:runs )?up to (\d+)", cost_line))
+        cost = dict(re.findall(r"`([\w-]+)` (?:runs )?up to (\d+)", cost_line))
 
-        self.assertEqual(set(cost), set(stages))
-        for size, names in stages.items():
-            agents = sum({"harden": 2, "review": len(lenses[size])}.get(stage, 1) for stage in names)
-            with self.subTest(size=size):
-                self.assertEqual(int(cost[size]), agents)
+        self.assertEqual(set(cost), set(configs))
+        self.assertIn("plus 1 Build agent per commit", cost_line)
+        for name, config in configs.items():
+            agents = agents_besides_build(config) + (1 if config["scope"] == "commit" else 0)
+            with self.subTest(workflow=name):
+                self.assertEqual(int(cost[name]), agents)
 
-    # The size columns of the stage table and the workflow are 2 sources of truth for the agent stages of each size.
-    # Trivial work runs no stage of the workflow. Its 1 opus agent does the work of Build.
-    def test_stage_table_matches_the_workflow(self):
-        stages, pr_stages, lenses = workflow_stages()
-        rows = [line.split("|")[1:-1] for line in section(read(os.path.join(REFERENCES, "stages.md")), "Stages per size").splitlines()
-                if line.startswith("| ") and not line.startswith("| Stage")]
-        header = ["trivial work", "S", "M", "L"]
-        for column, size in enumerate(header, 1):
+    # The columns of the stage table and the workflows are 2 sources of truth for the agent stages of each workflow.
+    # Trivial work doesn't run a workflow. Its 1 opus agent does the work of Build.
+    def test_stage_table_matches_the_workflows(self):
+        configs = workflows()
+        table = [line.split("|")[1:-1] for line in section(read(os.path.join(REFERENCES, "stages.md")), "Stages per size").splitlines()
+                 if line.startswith("| ")]
+        header = [cell.strip() for cell in table[0]][1:]
+        rows = table[1:]
+
+        self.assertEqual(header, ["trivial work", *configs])
+        for column, name in enumerate(header, 1):
             agent_rows = [(STAGES[re.sub(r" \(.*\)$", "", row[0].strip())], row[column].strip()) for row in rows
                           if STAGES[re.sub(r" \(.*\)$", "", row[0].strip())] and row[column].strip()]
-            at_pr = [stage for stage, cell in agent_rows if "scope `pr`" in cell]
-            agent_rows = [(stage, cell) for stage, cell in agent_rows if "scope `pr`" not in cell]
-            with self.subTest(size=size):
-                if size == "trivial work":
+            with self.subTest(workflow=name):
+                if name == "trivial work":
                     self.assertEqual(agent_rows, [("build", "opus agent")])
                     continue
-                self.assertEqual([stage for stage, _ in agent_rows], stages[size])
-                self.assertEqual(at_pr + stages[size], pr_stages[size])
+                self.assertEqual([stage for stage, _ in agent_rows], configs[name]["stages"])
                 review = dict(agent_rows)["review"]
-                self.assertTrue(review.startswith(f"{len(lenses[size])} agent"), review)
+                self.assertTrue(review.startswith(f"{len(configs[name]['lenses'])} agent"), review)
 
-    # The size table of SKILL.md is what the driver reads, so its stages and reviewers match the workflow.
-    def test_size_table_matches_the_workflow(self):
-        stages, lenses = workflow_sizes()
+    # The size table of SKILL.md is what the driver reads. Each size row has its workflow, with the stages and
+    # reviewers of that workflow.
+    def test_size_table_matches_the_workflows(self):
+        configs = workflows()
         skill = read(os.path.join(WORK_LOOP, "SKILL.md"))
         rows = [line.split("|")[1:-1] for line in section(skill, "Size and path").splitlines() if line.startswith("| ")][1:]
-        for size, _, listed in rows:
-            size = size.strip()
+
+        self.assertEqual([row[0].strip() for row in rows], ["S", "M", "L"])
+        for size, _, workflow, listed in rows:
+            size, workflow = size.strip(), workflow.strip().strip("`")
             items = [item.strip() for item in listed.split(", ")]
             with self.subTest(size=size):
+                self.assertEqual((configs[workflow]["scope"], configs[workflow]["size"]), ("commit", size))
                 for item in items:
                     self.assertRegex(item, r"^(Plan|Plan in depth|Build|Harden|Review \(\d reviewers?\)|Fix)$")
-                self.assertEqual([item.split()[0].lower() for item in items], stages[size])
-                self.assertIn(f"Review ({len(lenses[size])} reviewer", listed)
-        _, pr_stages, _ = workflow_stages()
-        planned_at_pr = [size for size in stages if pr_stages[size][0] == "plan" and stages[size][0] != "plan"]
-        sentences = re.split(r"(?<=\.) ", section(skill, "Size and path").split("\n\n", 3)[-1])
-        for size in planned_at_pr:
-            with self.subTest(pr=size):
-                self.assertTrue([sentence for sentence in sentences if "scope `pr`" in sentence and "Plan" in sentence
-                                 and re.search(rf"\b{size}\b", sentence)], sentences)
+                self.assertEqual([item.split()[0].lower() for item in items], configs[workflow]["stages"])
+                self.assertIn(f"Review ({len(configs[workflow]['lenses'])} reviewer", listed)
+
+    # The driver picks the pr workflow by the largest commit of the series. A series of S commits runs pr-m, because
+    # no pr workflow exists for S.
+    def test_size_and_path_picks_the_pr_workflow(self):
+        configs = workflows()
+        sentences = re.split(r"(?<=\.) ", section(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path"))
+        rule = [sentence for sentence in sentences if "scope `pr`" in sentence and "largest" in sentence]
+
+        self.assertEqual(sorted(name for name, config in configs.items() if config["scope"] == "pr"), ["pr-l", "pr-m"])
+        self.assertEqual(len(rule), 1, sentences)
+        for term in ["`pr-l`", "is L", "`pr-m`", "every commit is S"]:
+            with self.subTest(term=term):
+                self.assertIn(term, rule[0])
+
+    # A stage dropped by choice isn't an argument. A workflow stands in only when it runs the same agents as the size
+    # without that stage, and stages.md lists each such pair. Every other drop goes by hand.
+    def test_stage_dropped_by_choice_names_each_smaller_workflow(self):
+        configs = workflows()
+        stages = read(os.path.join(REFERENCES, "stages.md"))
+        smaller = {}
+        for name, config in configs.items():
+            for stage in config["stages"]:
+                rest = [kept for kept in config["stages"] if kept != stage]
+                for other, candidate in configs.items():
+                    same_polish = "harden" not in rest or candidate["polish"] == config["polish"]
+                    if (candidate["scope"], candidate["stages"], candidate["lenses"]) == (config["scope"], rest, config["lenses"]) and same_polish:
+                        smaller[(config["size"], stage)] = other
+
+        self.assertEqual(smaller, {("M", "harden"): "commit-s"})
+        self.assertIn("M without Harden runs `commit-s`", stages)
+        self.assertIn("SKILL.md §7, with the branch review of §8", stages)
 
 
 class Arguments(unittest.TestCase):
@@ -319,7 +351,7 @@ class Arguments(unittest.TestCase):
     def test_cycle_names_every_argument_of_the_workflow(self):
         cycle = read(os.path.join(REFERENCES, "cycle.md"))
 
-        for name in sorted(set(re.findall(r"\bargs\.(\w+)", read(WORKFLOW)))):
+        for name in sorted(set(re.findall(r"\bargs\.(\w+)", read(BODY)))):
             with self.subTest(argument=name):
                 self.assertIn(f"`{name}`", cycle)
 
@@ -328,9 +360,9 @@ class AgentPrompts(unittest.TestCase):
     # The script, the reference and the template each have the reminder, and all 3 need the same wording.
     def test_focus_reminder_has_1_wording(self):
         cycle = read(os.path.join(REFERENCES, "cycle.md"))
-        focus = re.search(r"^const FOCUS = '([^']+)'", read(WORKFLOW), re.M)
+        focus = re.search(r"^const FOCUS = '([^']+)'", read(BODY), re.M)
         first = re.search(r"^```text\n(.+)$", section(cycle, "Trivial work"), re.M)
-        assert focus is not None, "FOCUS constant not found in the workflow script"
+        assert focus is not None, "FOCUS constant not found in the workflow body"
         assert first is not None, "prompt template not found in Trivial work"
         script = focus.group(1)
         template = first.group(1)

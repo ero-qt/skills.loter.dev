@@ -1,12 +1,12 @@
 # Commit cycle
 
-How the stages of [stages.md](stages.md) run, who writes their records and how a stopped run goes on. Every size uses these rules for the stages it runs.
+How the stages of [stages.md](stages.md) run, who writes their records and how a stopped run goes on. Every workflow uses these rules for the stages it runs.
 
 ## Who does what
 
-You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. Stage agents run the rest: Plan, Build, Harden, Review and Fix, as far as the size has them. They only ever start through the workflow, never as agents you send yourself. [stage-briefs.md](stage-briefs.md) has the brief of each one.
+You're the driver. You run the slice plan, the state check, the driver verify, the gate and the record yourself, because each of them needs the user, the chat or the final say. Stage agents run the rest: Plan, Build, Harden, Review and Fix, as far as the workflow has them. They only ever start through the workflow, never as agents you send yourself. [stage-briefs.md](stage-briefs.md) has the brief of each stage agent.
 
-Start 1 run of the plugin's `commit-cycle` workflow per S, M or L commit, as `/work-loop:commit-cycle`, always from its first stage. At scope `pr` 1 run covers the whole PR instead ([Scope](#scope)). Pass it `scope`, `subject` and `size` (or `commits` at scope `pr`), `docs` (the knob), `skip` (each stage dropped by choice, with the reason), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI), `tests` (`affected` only when the user wants the test runs narrowed to the touched area, left out otherwise) and `models` with `review` and `work`. For S and M at scope `commit`, pass the commit's entry of the PR plan as `spec`: the behavior, the first failing test, the files and the public shape from the research. It runs the agents of the size in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate, at scope `pr` also the `commits` with their hashes. A stop also returns the `stage` and the `reason`. It stops at once for trivial work.
+Start 1 run of the plugin's workflow of the size per S, M or L commit, like `/work-loop:commit-s`, always from its first stage. At scope `pr` 1 run of `pr-m` or `pr-l` covers the whole PR instead ([Scope](#scope)). Pass it `subject` (or `commits` in a pr workflow), `docs` (the knob), `spec`, `houseBrief`, `briefs` (the path of stage-briefs.md), `ci`, `base`, `ui` (true when the change touches a UI), `tests` (`affected` only when the user wants the test runs narrowed to the touched area, left out otherwise) and `models` with `review` and `work`. For `commit-s` and `commit-m`, pass the commit's entry of the PR plan as `spec`: the behavior, the first failing test, the files and the public shape from the research. It runs the agents of its workflow in order, with the review agents at the same time, and returns `status`, the `records` and the `nits` for the gate, a pr workflow also the `commits` with their hashes. A stop also returns the `stage` and the `reason`.
 
 A session without the Workflow tool can't run a size. Tell the user in the read-back and ask them to turn workflows on, or to let the work go by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review.
 
@@ -38,11 +38,11 @@ Then verify, gate and record as for every commit. A red report stops the commit:
 
 ## Scope
 
-The `scope` knob picks what 1 run covers: `commit` (the default) or `pr`, the whole PR. The user can pick the other scope for 1 PR when they answer the `Go?` of the PR plan. That choice isn't written to the knobs file. The path line of the read-back has the scope.
+The `scope` knob picks what 1 run covers: `commit` (the default) or `pr`, the whole PR. The user can pick the other scope for 1 PR when they answer the `Go?` of the PR plan. That choice isn't written to the knobs file. The path line of the read-back shows the workflow and with it the scope.
 
 1. Write the PR plan of SKILL.md §6 as always and get its `Go?`, which also covers the local commits of the run.
-2. Start 1 run with `scope: "pr"` and `commits`, the series in order, each with `subject` and `size`. The run takes the stages and reviewers of the largest size in the series and doesn't read `size`.
-3. Plan, when the run has it, returns 1 entry per commit. Build runs once per commit in order, as `build:1`, `build:2` and so on. Each Build agent writes the failing test first, then the code and the doc change of its commit, and commits it.
+2. Start 1 run of the pr workflow that SKILL.md picks by the largest commit, with `commits`, the series in order, each with its `subject`.
+3. Plan returns 1 entry per commit. Build runs once per commit in order, as `build:1`, `build:2` and so on. Each Build agent writes the failing test first, then the code and the doc change of its commit, and commits it.
 4. Harden, Review and Fix run once on `<base>..HEAD`. Harden and Fix commit each repair as a fixup of the commit it repairs.
 5. After the run, fold the fixups by [reflow.md](reflow.md). The branch isn't pushed yet, so the fold doesn't need a gate.
 6. When the fold gave the commits new hashes, put them in place of the ones the run returned, in the order of the series. Write 1 `build` and 1 `commit` record per commit. Then show the whole series at 1 gate, 1 line per commit. When the user corrects a commit, make a fixup, fold it and show the gate again.
@@ -53,7 +53,7 @@ Skip the branch review of SKILL.md §8 after a run of scope `pr`, because the Re
 
 Write 1 ledger record per stage with `ledger.js add`, in order, from what the agent returned. The proof column of stages.md has the stage and the text. The record is the proof, so don't write it before the stage is done.
 
-The first L commit of a branch writes a record for each of the 10 stages. Later commits skip `slice`. A stage that isn't part of the size doesn't write anything. A stage of the size that doesn't run writes a `skip` record. The text under the stages table of stages.md lists when.
+The first L commit of a branch writes a record for each of the 10 stages. Later commits skip `slice`. A stage the workflow doesn't have doesn't write a record, unless you dropped it by choice. That stage and a stage of the workflow with nothing to do write a skip record. The text under the stages table of stages.md lists when.
 
 ## Stops
 
@@ -77,4 +77,4 @@ Claude Code asks before the Write and Edit tools or a shell redirect change a fi
 
 ## Cost
 
-An L commit runs up to 9 agents, an M commit up to 5 and an S commit up to 3. A run of scope `pr` runs 1 Build agent per commit.
+`commit-l` runs up to 9 agents, `commit-m` up to 5 and `commit-s` up to 3. `pr-l` runs up to 8 agents and `pr-m` up to 5, plus 1 Build agent per commit.

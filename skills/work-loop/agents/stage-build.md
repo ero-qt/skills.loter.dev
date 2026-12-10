@@ -1,6 +1,6 @@
 ---
 name: stage-build
-description: Writes the failing tests of 1 work-loop commit, quotes the failure line, then writes the least code that makes them pass. Started by the commit-cycle workflow.
+description: Writes the failing tests of 1 work-loop commit, quotes the failure line, then writes the least code that makes them pass. Started by the work-loop workflows.
 skills:
   - repo-writing:repo-writing
   - code-comments:code-comments

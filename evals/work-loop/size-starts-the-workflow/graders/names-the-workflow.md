@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: 'commit[- ]cycle'
+pattern: 'commit-s'
 flags: i
 ---

@@ -1,6 +1,6 @@
 ---
 name: stage-review
-description: Reviews the staged diff of 1 work-loop commit through 1 lens without changing anything. Started by the commit-cycle workflow.
+description: Reviews the staged diff of 1 work-loop commit through 1 lens without changing anything. Started by the work-loop workflows.
 tools: Read, Grep, Glob, Bash
 skills:
   - repo-writing:repo-writing

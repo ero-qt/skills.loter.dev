@@ -1,6 +1,6 @@
 ---
 name: work-loop
-description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, commits with the failing test first (the commit-cycle workflow at size S, M or L, per commit or once per PR, trivial work by 1 opus agent), each presented and approved, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments, design-research and terse-replies."
+description: "Use for any coding task on a repository (fix, feature, refactor, review follow-up, issue or PR work). Reread it after every context compaction. Fixed order with a gate before every artifact: setup once per repo, live state check (fetch, open PRs and issues from everyone, CI), read-back with size and path, research, issue, PR plan, commits with the failing test first (1 workflow per size S, M or L, per commit or once per PR, trivial work by 1 opus agent), each presented and approved, read-only branch review, fixups and reflow, PR, after merge. Also covers the work rules for every task, git safety, permissions, downloads and agent fan-out. Pairs with repo-writing, code-comments, design-research and terse-replies."
 ---
 
 # Work loop
@@ -26,17 +26,17 @@ Sidebars and quick questions stay flexible. The loop applies once work will end 
 
 ## Size and path
 
-A size is a level of the `commit-cycle` workflow and nothing else: it means 1 run of the workflow from its first stage, even with the work already staged. Never run a size as agents you start yourself and never enter a run in the middle. In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: commit cycle, scope commit: Build, Review, Fix. Review on <model>, work on <model>.` Pick the first size that fits:
+A size is a level of the commit workflows and nothing else: it means 1 run of its workflow from its first stage, even with the work already staged. Never run a size as agents you start yourself and never enter a run in the middle. In the read-back, give the size and the path in 1 line with the reason, like `size: S (fix with 1 test). Path: commit-s: Build, Review, Fix. Review on <model>, work on <model>.` Pick the first size that fits:
 
-| Size | Rule | Stages |
-|---|---|---|
-| S | 1 behavior, no new public name, about 50 changed lines or fewer | Build, Review (1 reviewer), Fix |
-| M | Several behaviors, a new type that isn't public or a change to the public surface | Build, Harden, Review (1 reviewer), Fix |
-| L | New feature, new public type, new dependency, new tool or more than about 300 lines | Plan in depth, Build, Harden, Review (4 reviewers), Fix |
+| Size | Rule | Workflow | Stages |
+|---|---|---|---|
+| S | 1 behavior, no new public name, about 50 changed lines or fewer | `commit-s` | Build, Review (1 reviewer), Fix |
+| M | Several behaviors, a new type that isn't public or a change to the public surface | `commit-m` | Build, Harden, Review (1 reviewer), Fix |
+| L | New feature, new public type, new dependency, new tool or more than about 300 lines | `commit-l` | Plan in depth, Build, Harden, Review (4 reviewers), Fix |
 
 Trivial work is a change without logic that the compiler, formatter or tests prove: a rename, a version bump, a typo. 1 opus subagent does it with the [cycle.md](references/cycle.md#trivial-work) prompt, never you, without a size, a workflow or a review agent. Its line is `Path: opus agent (<reason>).`
 
-At scope `pr` M starts with Plan. Plan and Review run on the strongest model the session offers, at low effort, and the other stages on a cheaper strong model. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. A stage dropped by choice also goes in the gate. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) how a run goes and what agent prompts need.
+At scope `pr` 1 run covers the whole PR: `pr-l` when its largest commit is L, else `pr-m`, also when every commit is S. For a stage dropped by choice, follow stages.md and say why in the gate. A stage with nothing to do starts no agent and only gets a `skip: <stage>: <reason>` record. Change the size only when the user says so. [references/stages.md](references/stages.md) has the stages and their proofs, [references/cycle.md](references/cycle.md) how a run goes and what agent prompts need.
 
 ## Knobs
 
@@ -50,7 +50,7 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 | `narrate` | `silent`, `milestones` | `silent` | `milestones` adds a 1-line note at each step for a user who can't watch the session |
 | `review-model` | a model and an effort | the strongest model, low effort | Plan and review agents, always read-only |
 | `work-model` | a model and an effort | the cheaper strong model | Build, Harden and Fix |
-| `scope` | `commit`, `pr` | `commit` | `pr` runs the commit cycle once for the whole PR, with the stages of its largest size |
+| `scope` | `commit`, `pr` | `commit` | `pr` runs 1 workflow for the whole PR |
 | `worktrees` | `off`, `parallel` | `off` | Independent work while a commit cycle runs goes in another worktree. `off` asks once per repo, `parallel` doesn't ask. |
 | `cleanup` | `ask`, `auto` | `ask` | Whether you ask before you delete a merged branch, locally and on the fork |
 | `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines. Set it when the house brief bans them. |

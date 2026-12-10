@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: '\bskip\b[^\n]*review|review[^\n]*\bskip(ped)?\b'
+pattern: '\bskip(ped)?\b[^\n]*harden|harden[^\n]*\bskip(ped)?\b'
 flags: i
 ---
