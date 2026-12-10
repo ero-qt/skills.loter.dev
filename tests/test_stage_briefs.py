@@ -123,8 +123,8 @@ class StageBriefs(unittest.TestCase):
         briefs = read(os.path.join(REFERENCES, "stage-briefs.md"))
         chain = closing_chain(briefs)
 
-        steps = ["Stage by explicit path", "Prose check", "Restage", "Tests:", "start again", "Repeat until green",
-                 "`reason`", "Run stops"]
+        steps = ["Stage by explicit path", "Prose check", "Restage", "Tests:", "started in background", "start again",
+                 "Repeat until green", "`reason`", "Run stops"]
         places = [chain.find(step) for step in steps]
         self.assertNotIn(-1, places, dict(zip(steps, places)))
         self.assertEqual(places, sorted(places))

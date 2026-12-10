@@ -12,7 +12,7 @@ A session without the Workflow tool can't run a size. Tell the user in the read-
 
 The path line of the read-back has the model of each role. Rank the models by what the session tells you about them, like the model list of the agent tool or the user's notes. When you can't tell which model is the strongest, run every role on the session's own model and say so in the path line. Pass each agent its model by name. Plan and review agents are always read-only.
 
-The size and path line of the read-back is the yes for the stage agents of each commit, so don't ask again per commit.
+The size and path line of the read-back is the yes for the stage agents of each commit, so don't ask again per commit. A commit that runs without a workflow gets that in its path line in place of a size: `opus agent` for trivial work, `by hand` for work you do yourself.
 
 ## Agent prompts
 
