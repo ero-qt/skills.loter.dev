@@ -2,9 +2,12 @@
 
 import glob
 import importlib.util
+import io
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -13,16 +16,44 @@ from unittest import mock
 
 SCRIPT = os.path.join(os.path.dirname(__file__), "..", "skills", "repo-writing", "scripts", "prose_check.py")
 RULES = os.path.join(os.path.dirname(__file__), "..", "skills", "repo-writing", "vale", "styles", "Tells")
+# The Vale of the machine, or a stand-in that prints an empty result. The script stops without Vale, so the tests
+# of its own rules need one.
+VALE = os.environ.get("VALE") or shutil.which("vale")
+STAND_IN = None
 
 
-def run(*args, stdin=None, cwd=None, env=None, keep_note=False):
-    """Runs the script. Drops the last line about a missing Vale unless `keep_note`, so a run is the same either way."""
-    result = subprocess.run([sys.executable, "-I", SCRIPT, *args], input=stdin, capture_output=True,
-                            cwd=cwd, env=env, encoding="utf-8")
-    out = result.stdout
-    if not keep_note:
-        out = re.sub(r"(?m)^vale not found.*\n\Z", "", out)
-    return result.returncode, out
+def setUpModule():
+    global VALE, STAND_IN
+    if VALE:
+        return
+    STAND_IN = tempfile.mkdtemp()
+    if sys.platform == "win32":
+        VALE = os.path.join(STAND_IN, "vale.bat")
+        script = "@echo {}\n"
+    else:
+        VALE = os.path.join(STAND_IN, "vale")
+        script = "#!/bin/sh\necho '{}'\n"
+    with open(VALE, "w", encoding="utf-8", newline="\n") as file:
+        file.write(script)
+    os.chmod(VALE, os.stat(VALE).st_mode | stat.S_IEXEC)
+
+
+def tearDownModule():
+    if STAND_IN:
+        shutil.rmtree(STAND_IN, ignore_errors=True)
+
+
+def run_process(*args, stdin=None, cwd=None, env=None):
+    """Runs the script with the Vale of the tests unless `env` is given."""
+    if env is None:
+        env = dict(os.environ, VALE=VALE)
+    return subprocess.run([sys.executable, "-I", SCRIPT, *args], input=stdin, capture_output=True,
+                          cwd=cwd, env=env, encoding="utf-8")
+
+
+def run(*args, stdin=None, cwd=None, env=None):
+    result = run_process(*args, stdin=stdin, cwd=cwd, env=env)
+    return result.returncode, result.stdout
 
 
 def git(cwd, *args):
@@ -472,31 +503,133 @@ def env_with(**values):
     return env
 
 
-class ValeCall(unittest.TestCase):
-    """Runs the script with a broken or missing Vale, so these tests don't need Vale."""
+MISSING_VALE = os.path.join(tempfile.gettempdir(), "no-such-folder", "vale")
 
-    def test_vale_that_does_not_run_keeps_the_hard_findings(self):
+
+# Writes a stand-in for Vale that prints `output` and exits with `code`.
+def broken_vale(folder, output, code):
+    if sys.platform == "win32":
+        path = os.path.join(folder, "vale.bat")
+        script = f"@echo {output}\n@exit /b {code}\n"
+    else:
+        path = os.path.join(folder, "vale")
+        script = f"#!/bin/sh\necho '{output}'\nexit {code}\n"
+    with open(path, "w", encoding="utf-8", newline="\n") as file:
+        file.write(script)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+    return path
+
+
+class ValeCall(unittest.TestCase):
+    """Runs the script with a broken Vale, so these tests don't need Vale. A run without Vale's rules would pass as
+    clean, so a Vale that fails stops the script like a missing one."""
+
+    def assert_fails_for_broken_vale(self, result, reason):
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("<text>:1: hard: em or en dash", result.stdout)
+        self.assertNotRegex(result.stdout, r"\d+ hard, \d+ to check")
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertTrue(result.stderr.startswith(f"vale failed: {reason}"), result.stderr)
+
+    def test_vale_that_does_not_start_stops_the_run(self):
         with tempfile.TemporaryDirectory() as folder:
             fake = os.path.join(folder, "vale.exe")
             with open(fake, "w", encoding="utf-8") as file:
                 file.write("not a program\n")
-            code, out = run("--text", "the scan — then", env=env_with(VALE=fake), keep_note=True)
-        self.assertEqual(code, 1)
-        self.assertIn("<text>:1: hard: em or en dash", out)
-        self.assertTrue(out.splitlines()[-1].startswith("vale failed, only the built-in rules ran"), out)
+            result = run_process("--text", "the scan — then", env=env_with(VALE=fake))
+
+        self.assert_fails_for_broken_vale(result, "")
+
+    def test_vale_that_exits_with_an_error_stops_the_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            vale = broken_vale(folder, "E100 bad config", 3)
+            result = run_process("--text", "the scan — then", env=env_with(VALE=vale))
+
+        self.assert_fails_for_broken_vale(result, "E100 bad config")
+
+    def test_vale_output_that_isnt_json_stops_the_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            vale = broken_vale(folder, "not json", 0)
+            result = run_process("--text", "the scan — then", env=env_with(VALE=vale))
+
+        self.assert_fails_for_broken_vale(result, "not json")
+
+    def test_vale_that_times_out_stops_the_run(self):
+        module = load_script()
+
+        def fake(args, **options):
+            raise subprocess.TimeoutExpired(args, options["timeout"])
+
+        # The script sets the encoding of its streams, which needs a TextIOWrapper.
+        out, err = (io.TextIOWrapper(io.BytesIO(), encoding="utf-8") for _ in range(2))
+        with tempfile.TemporaryDirectory() as folder:
+            vale = broken_vale(folder, "{}", 0)
+            with mock.patch.dict(os.environ, VALE=vale), mock.patch.object(module.subprocess, "run", fake), \
+                    mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+                code = module.main(["--text", "the scan — then"])
+
+        out.flush()
+        err.flush()
+        result = subprocess.CompletedProcess([], code, out.buffer.getvalue().decode(), err.buffer.getvalue().decode())
+        self.assert_fails_for_broken_vale(result, f"timed out after {module.VALE_TIMEOUT} seconds")
+
+
+class NothingToCheck(unittest.TestCase):
+    # A commit with only deletions stages no text, so no rule has anything to read.
+    def test_staged_without_text_passes_before_looking_for_vale(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            result = run_process("--staged", cwd=repo, env=env_with(VALE=MISSING_VALE))
+
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "0 hard, 0 to check\n", ""))
+
+
+class MissingVale(unittest.TestCase):
+    """Runs the script without Vale. A run without Vale's rules would pass as clean, so the script fails instead."""
+
+    def assert_fails_for_missing_vale(self, result, reason):
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stderr, reason + "\n")
+        self.assertNotRegex(result.stdout, r"\d+ hard, \d+ to check")
+        self.assertNotIn("tells:", result.stdout)
 
     def test_vale_path_that_is_missing_is_named(self):
-        missing = os.path.join(tempfile.gettempdir(), "no-such-folder", "vale")
-        code, out = run("--text", "it walks the tree", env=env_with(VALE=missing), keep_note=True)
-        self.assertEqual(code, 0)
-        self.assertEqual(out.splitlines()[-1], f"vale not found: VALE points at a missing file, {missing}")
+        result = run_process("--text", "it walks the tree", env=env_with(VALE=MISSING_VALE))
 
-    def test_vale_missing_from_path_prints_the_install_command(self):
+        self.assert_fails_for_missing_vale(result, f"vale not found: VALE points at a missing file, {MISSING_VALE}")
+
+    def test_vale_missing_from_path_prints_where_it_looked_and_the_install_command(self):
         with tempfile.TemporaryDirectory() as empty:
-            code, out = run("--text", "it walks the tree", env=env_with(PATH=empty), keep_note=True)
-        self.assertEqual(code, 0)
-        last = out.splitlines()[-1]
-        self.assertEqual(last, f"vale not found, only the built-in rules ran: {load_script().install_hint()}")
+            result = run_process("--text", "it walks the tree", env=env_with(PATH=empty))
+
+        hint = load_script().install_hint()
+        self.assert_fails_for_missing_vale(result, f"vale not found on PATH and VALE isn't set, install it with {hint}")
+
+    def test_every_mode_fails_without_vale(self):
+        env = env_with(VALE=MISSING_VALE)
+        reason = f"vale not found: VALE points at a missing file, {MISSING_VALE}"
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            path = os.path.join(repo, "a.md")
+            with open(path, "w", encoding="utf-8", newline="\n") as file:
+                file.write("It reads the config.\n")
+            git(repo, "add", "a.md")
+            runs = {
+                "--text": run_process("--text", "add tick provider", env=env),
+                "--staged": run_process("--staged", cwd=repo, env=env),
+                "file": run_process(path, env=env),
+                "stdin": run_process(stdin="It reads the config.\n", env=env),
+            }
+        for mode, result in runs.items():
+            with self.subTest(mode=mode):
+                self.assert_fails_for_missing_vale(result, reason)
+
+    # The commit guard reads the hard findings from the output, so they still print before the script stops.
+    def test_hard_findings_still_print_without_vale(self):
+        result = run_process("--text", "the scan — then", env=env_with(VALE=MISSING_VALE))
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("<text>:1: hard: em or en dash", result.stdout)
 
 
 def completed(stdout, code=0):
@@ -525,7 +658,7 @@ class ValeOutput(unittest.TestCase):
             raise subprocess.TimeoutExpired(args, options["timeout"])
 
         note, findings = self.check(fake)
-        self.assertTrue(note.startswith("vale failed, only the built-in rules ran: "), note)
+        self.assertTrue(note.startswith("vale failed: "), note)
         self.assertIn("timed out", note)
         self.assertEqual(findings, [])
         self.assertFalse(os.path.exists(folders[0]))
@@ -533,11 +666,11 @@ class ValeOutput(unittest.TestCase):
     def test_error_prints_the_text_field_of_vale(self):
         error = json.dumps({"Line": 1, "Text": "The StylesPath 'x' doesn't exist.", "Code": "E201"}, indent=2)
         note, _ = self.check(lambda args, **options: completed(error, 2))
-        self.assertEqual(note, "vale failed, only the built-in rules ran: The StylesPath 'x' doesn't exist.")
+        self.assertEqual(note, "vale failed: The StylesPath 'x' doesn't exist.")
 
     def test_error_without_json_prints_its_first_line_that_is_not_a_brace(self):
         note, _ = self.check(lambda args, **options: completed("{\nbroken here\n", 2))
-        self.assertEqual(note, "vale failed, only the built-in rules ran: broken here")
+        self.assertEqual(note, "vale failed: broken here")
 
     def test_match_over_2_lines_prints_on_1_line(self):
         _, findings = self.check(lambda args, **options: completed(self.alert("walks\n  the")))

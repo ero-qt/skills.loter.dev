@@ -14,7 +14,9 @@ from a noun or a real list from a comma chain.
 
 Then Vale runs the rules in `../vale` on the same lines when it's on PATH or at the
 path in the VALE environment variable. Its alerts print as `check` findings named
-`Tells.<Rule>`. Without Vale the script prints the install command on its last line.
+`Tells.<Rule>`. When Vale is missing or fails, the script prints only the hard findings,
+then the reason on stderr, and exits with 2. A run with no text to check prints
+`0 hard, 0 to check` and exits with 0 without looking for Vale.
 
 A 2nd pass reads whole paragraphs and the whole text for rhythm: sentence lengths,
 openers, a verb used over and over. Every file and stdin also get a line like
@@ -389,14 +391,14 @@ def check_text(where, text, markdown, findings):
 
 
 def find_vale():
-    """Returns the path of Vale and None, or None and the note to print when Vale isn't there."""
+    """Returns the path of Vale and None, or None and the reason Vale isn't there."""
     path = os.environ.get("VALE")
     if path:
         if os.path.isfile(path):
             return path, None
         return None, f"vale not found: VALE points at a missing file, {path}"
     found = shutil.which("vale")
-    return found, None if found else f"vale not found, only the built-in rules ran: {install_hint()}"
+    return found, None if found else f"vale not found on PATH and VALE isn't set, install it with {install_hint()}"
 
 
 def install_hint():
@@ -420,12 +422,12 @@ def check_vale(vale, texts, findings):
     """Runs Vale with the Tells style on the lines of each text and adds its alerts as check findings.
 
     Each text goes into its own file with its lines at their own line numbers and blank lines in between, so the
-    line numbers of Vale's alerts point at the real file. Returns a note to print when Vale fails, or None.
+    line numbers of Vale's alerts point at the real file. Returns the reason when Vale fails, or None.
     """
     texts = [text for text in texts if text.lines and not quotes_bad_examples(text.where)]
     if not texts:
         return None
-    failed = "vale failed, only the built-in rules ran: "
+    failed = "vale failed: "
     with tempfile.TemporaryDirectory() as folder:
         names = {}
         for index, text in enumerate(texts):
@@ -574,18 +576,26 @@ def main(args):
             with open(path, encoding="utf-8", errors="replace") as file:
                 texts.append(Text(path, check_text(path, file.read(), path.endswith(PROSE_FILES), findings)))
 
+    # Returns before the Vale lookup, because no rule has a line to read.
+    if not any(text.lines for text in texts):
+        print("0 hard, 0 to check")
+        return 0
+
     # The hard findings print before Vale runs, so a Vale that hangs or crashes can't hide them.
     for finding in findings:
         if finding[2] == "hard":
             print_finding(finding)
     sys.stdout.flush()
 
-    vale, note = find_vale()
+    # Stops before the summary line when Vale is missing or fails, because a run without Vale's rules would pass as
+    # clean.
+    vale, reason = find_vale()
     if vale:
-        note = check_vale(vale, texts, findings)
-        findings = drop_twins(findings)
-    elif not any(text.lines for text in texts):
-        note = None
+        reason = check_vale(vale, texts, findings)
+    if reason:
+        print(reason, file=sys.stderr)
+        return 2
+    findings = drop_twins(findings)
 
     # Vale's findings come last, so a stable sort by file and line puts them next to the script's own.
     order = {}
@@ -600,8 +610,6 @@ def main(args):
             print(line)
     hard = sum(1 for finding in findings if finding[2] == "hard")
     print(f"{hard} hard, {len(findings) - hard} to check")
-    if note:
-        print(note)
     return 1 if hard else 0
 
 
