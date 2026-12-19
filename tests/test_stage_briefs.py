@@ -355,6 +355,15 @@ class Arguments(unittest.TestCase):
             with self.subTest(argument=name):
                 self.assertIn(f"`{name}`", cycle)
 
+    def test_cycle_starts_workflow_by_name_then_path_then_text(self):
+        who = section(read(os.path.join(REFERENCES, "cycle.md")), "Who does what")
+        routes = ["`name`", "`scriptPath`", "<skills>/work-loop/workflows/", "`script`"]
+
+        for route in routes:
+            self.assertIn(route, who)
+        self.assertEqual([who.index(route) for route in routes], sorted(who.index(route) for route in routes))
+        self.assertIn("Never copy a workflow script", who)
+
 
 class AgentPrompts(unittest.TestCase):
     # The script, the reference and the template each have the reminder, and all 3 need the same wording.
