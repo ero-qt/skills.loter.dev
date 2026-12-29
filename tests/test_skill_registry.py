@@ -1,10 +1,11 @@
-"""Tests that every skill is registered in the marketplace, the readme and the changelog, run with `python3 -m unittest`."""
+"""Tests that every skill is registered in the plugin, the readme and the changelog, run with `python3 -m unittest`."""
 
 import glob
-import json
 import os
 import re
 import unittest
+
+from manifests import MARKETPLACE, PLUGIN
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SKILLS_DIR = os.path.join(ROOT, "skills")
@@ -19,36 +20,32 @@ def read(path):
         return file.read()
 
 
-def marketplace():
-    return json.loads(read(os.path.join(ROOT, ".claude-plugin", "marketplace.json")))
-
-
-def plugins():
-    return {plugin["name"]: plugin for plugin in marketplace()["plugins"]}
-
-
 class Registry(unittest.TestCase):
-    def test_every_skill_has_a_plugin_entry(self):
-        entries = plugins()
+    # Claude Code loads every folder in skills/ as long as the manifest doesn't have a `skills` key.
+    def test_marketplace_lists_1_plugin_and_its_manifest_loads_every_skill(self):
+        self.assertEqual(MARKETPLACE["plugins"],
+                         [{"name": PLUGIN["name"], "source": "./", "description": PLUGIN["description"]}])
+        self.assertNotIn("skills", PLUGIN)
 
-        self.assertEqual(sorted(entries), SKILLS)
-        for skill in SKILLS:
-            with self.subTest(skill=skill):
-                self.assertEqual(entries[skill]["skills"], [f"./skills/{skill}"])
+    def test_output_style_exists(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, PLUGIN["outputStyles"])))
 
-    def test_readme_has_install_line_and_list_entry_for_every_skill(self):
+    # Skills and workflows of 1 plugin are both slash commands, like `/loter:commit-s`.
+    def test_no_workflow_has_the_name_of_a_skill(self):
+        folder = os.path.join(ROOT, PLUGIN["workflows"])
+        workflows = {os.path.splitext(name)[0] for name in os.listdir(folder)}
+
+        self.assertTrue(workflows)
+        self.assertEqual(workflows & set(SKILLS), set())
+
+    def test_readme_has_the_install_line_and_a_list_entry_for_every_skill(self):
         readme = read(os.path.join(ROOT, "readme.md"))
-        name = marketplace()["name"]
+
+        self.assertEqual(re.findall(r"(?m)^/plugin install (.*)$", readme),
+                         [f"{PLUGIN['name']}@{MARKETPLACE['name']}"])
         for skill in SKILLS:
             with self.subTest(skill=skill):
-                self.assertRegex(readme, rf"(?m)^/plugin install {re.escape(skill)}@{re.escape(name)}$")
                 self.assertRegex(readme, rf"(?m)^- \[`{re.escape(skill)}`\]\(skills/{re.escape(skill)}/SKILL\.md\): \S")
-
-    # The work-ethic plugin installs every other skill, so a new skill that isn't in its list doesn't get installed with it.
-    def test_work_ethic_depends_on_every_other_skill(self):
-        dependencies = plugins()["work-ethic"]["dependencies"]
-
-        self.assertCountEqual(dependencies, [skill for skill in SKILLS if skill != "work-ethic"])
 
     # work-ethic answers which skill covers what, so its description and its table list every other skill.
     def test_work_ethic_lists_every_other_skill(self):
@@ -77,14 +74,6 @@ class Registry(unittest.TestCase):
                 continue
             with self.subTest(skill=skill):
                 self.assertRegex(unreleased[0], entry)
-
-    def test_plugin_dependencies_are_plugins(self):
-        entries = plugins()
-        for name, plugin in entries.items():
-            for dependency in plugin.get("dependencies", []):
-                with self.subTest(plugin=name, dependency=dependency):
-                    self.assertIn(dependency, entries)
-                    self.assertNotEqual(dependency, name)
 
 
 class CrossSkillPaths(unittest.TestCase):

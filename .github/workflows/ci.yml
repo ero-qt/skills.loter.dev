@@ -35,8 +35,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: check the shell scripts
         run: bash -n skills/work-loop/scripts/state.sh
-      - name: check the marketplace manifest
-        run: python -c "import json; json.load(open('.claude-plugin/marketplace.json'))"
+      - name: check the marketplace and plugin manifests
+        run: python -c "import json; [json.load(open(p)) for p in ('.claude-plugin/marketplace.json', '.claude-plugin/plugin.json')]"
       - name: check the markdown layout
         run: npx --yes markdownlint-cli2@0.24.2 "**/*.md"
       - name: check the links in the markdown

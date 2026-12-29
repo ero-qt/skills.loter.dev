@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import unittest
 
+from manifests import PLUGIN
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 WORK_LOOP = os.path.join(ROOT, "skills", "work-loop")
 AGENTS = os.path.join(WORK_LOOP, "agents")
@@ -17,9 +19,9 @@ GENERATOR = os.path.join(WORK_LOOP, "scripts", "generate-workflows.js")
 BODY = os.path.join(WORK_LOOP, "scripts", "workflow-body.js")
 
 # Skills that write or judge repo text and code. Plugin skills are named <plugin>:<skill>.
-PRELOADED = ["repo-writing:repo-writing", "code-comments:code-comments"]
+PRELOADED = [f"{PLUGIN['name']}:repo-writing", f"{PLUGIN['name']}:code-comments"]
 # The planner researches before any code exists, so it also gets the research skill.
-EXTRA_SKILLS = {"stage-plan": ["design-research:design-research"]}
+EXTRA_SKILLS = {"stage-plan": [f"{PLUGIN['name']}:design-research"]}
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob", "Bash"}
 RESEARCH_TOOLS = READ_ONLY_TOOLS | {"WebSearch", "WebFetch"}
 
@@ -63,6 +65,8 @@ class StageAgents(unittest.TestCase):
                 self.assertTrue(fields["description"])
                 self.assertNotIn(":", fields["name"])
                 self.assertEqual(fields["skills"], PRELOADED + EXTRA_SKILLS.get(fields["name"], []))
+                for skill in fields["skills"]:
+                    self.assertTrue(os.path.exists(os.path.join(ROOT, "skills", skill.split(":")[1], "SKILL.md")), skill)
 
     # The plan brief points at numbered parts of design-research, so each "§<n> for <what>" has to match the heading of that part.
     def test_plan_brief_cites_design_research_headings(self):
@@ -126,22 +130,27 @@ class Wiring(unittest.TestCase):
         listed = json.loads(subprocess.run(["node", GENERATOR, "--json"], capture_output=True, encoding="utf-8",
                                            check=True).stdout)
 
-        self.assertIn("work-loop:stage-", read(BODY))
+        self.assertIn(f"`{PLUGIN['name']}:stage-", read(BODY))
         for stage in {stage for workflow in listed for stage in workflow["config"]["stages"]}:
             with self.subTest(stage=stage):
                 self.assertTrue(os.path.exists(os.path.join(AGENTS, f"stage-{stage}.md")))
 
-    # The plugin's source is the repo root, so only the work-loop entry lists the agent files.
-    def test_work_loop_entry_lists_every_agent(self):
-        plugins = {plugin["name"]: plugin for plugin in json.loads(read(os.path.join(ROOT, ".claude-plugin", "marketplace.json")))["plugins"]}
+    # Claude Code doesn't find the agent files by itself because they aren't in the agents folder of the repo root.
+    def test_plugin_lists_every_agent(self):
+        listed = sorted(os.path.normpath(os.path.join(ROOT, path)) for path in PLUGIN["agents"])
 
-        listed = sorted(os.path.normpath(os.path.join(ROOT, path)) for path in plugins["work-loop"]["agents"])
         self.assertEqual(listed, [os.path.normpath(path) for path in agent_files()])
-        for name, plugin in plugins.items():
-            if name != "work-loop":
-                with self.subTest(plugin=name):
-                    self.assertNotIn("agents", plugin)
         self.assertFalse(os.path.exists(os.path.join(ROOT, "agents")))
+
+    def test_workflows_and_agents_in_texts_have_the_prefix_of_the_plugin(self):
+        texts = glob.glob(os.path.join(ROOT, "*.md")) + glob.glob(os.path.join(ROOT, "skills", "**", "*.md"), recursive=True)
+        names = [(os.path.relpath(path, ROOT), prefix, name) for path in texts
+                 for prefix, name in re.findall(r"([\w-]+):((?:commit|pr|stage)-\w*)", read(path))]
+
+        self.assertTrue(names)
+        for path, prefix, name in names:
+            with self.subTest(file=path, name=name):
+                self.assertEqual(prefix, PLUGIN["name"])
 
 
 if __name__ == "__main__":

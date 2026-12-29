@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import unittest
 
+from manifests import PLUGIN
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FOLDER = os.path.join(ROOT, "skills", "work-loop", "workflows")
 GENERATOR = os.path.join(ROOT, "skills", "work-loop", "scripts", "generate-workflows.js")
@@ -687,7 +689,7 @@ class Agents(unittest.TestCase):
         for item in run("commit-l")["calls"] + run_pr("pr-m")["calls"]:
             stage = item["label"].split(":")[0]
             with self.subTest(label=item["label"]):
-                self.assertEqual(item["agentType"], f"work-loop:stage-{stage}")
+                self.assertEqual(item["agentType"], f"{PLUGIN['name']}:stage-{stage}")
 
     def test_every_prompt_has_the_inputs_of_every_stage(self):
         for workflow, size in (("commit-s", "S"), ("commit-m", "M"), ("commit-l", "L")):
@@ -958,19 +960,11 @@ class Install(unittest.TestCase):
         self.assertIsNotNone(shutil.which("node"), NO_NODE)
 
 
-class Marketplace(unittest.TestCase):
-    # The plugin's source is the repo root, so the work-loop entry points at its own workflows folder.
-    def test_work_loop_ships_the_workflows(self):
-        with open(os.path.join(ROOT, ".claude-plugin", "marketplace.json"), encoding="utf-8") as file:
-            plugins = {plugin["name"]: plugin for plugin in json.load(file)["plugins"]}
-
-        folder = os.path.join(ROOT, plugins["work-loop"]["workflows"])
-        self.assertEqual(os.path.normpath(folder), os.path.normpath(FOLDER))
-        for name, plugin in plugins.items():
-            if name != "work-loop":
-                with self.subTest(plugin=name):
-                    self.assertNotIn("workflows", plugin)
-                    self.assertFalse(os.path.exists(os.path.join(ROOT, "workflows")))
+class Plugin(unittest.TestCase):
+    # Claude Code doesn't find the scripts by itself because they aren't in the workflows folder of the repo root.
+    def test_plugin_ships_the_workflows(self):
+        self.assertEqual(os.path.normpath(os.path.join(ROOT, PLUGIN["workflows"])), os.path.normpath(FOLDER))
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "workflows")))
 
 
 if __name__ == "__main__":

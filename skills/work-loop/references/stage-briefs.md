@@ -1,6 +1,6 @@
 # Stage briefs
 
-1 section = brief of 1 stage agent. Each work-loop workflow (`commit-s`, `commit-m`, `commit-l`, `pr-m`, `pr-l`) starts plugin's `stage-<section>` agent per stage, like `work-loop:stage-build`. That agent reads its section here. Stage agents come with repo-writing and code-comments loaded.
+1 section = brief of 1 stage agent. Each work-loop workflow (`commit-s`, `commit-m`, `commit-l`, `pr-m`, `pr-l`) starts plugin's `stage-<section>` agent per stage, like `loter:stage-build`. That agent reads its section here. Stage agents come with repo-writing and code-comments loaded.
 
 ## Every stage
 

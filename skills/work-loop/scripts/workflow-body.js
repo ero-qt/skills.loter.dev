@@ -144,7 +144,7 @@ function enter(title) {
 
 // Plan and review run on the review model, at low effort unless the driver passes an effort.
 function options(stage, label, schema = SCHEMAS[stage]) {
-  const chosen = { label, phase: current, schema, agentType: `work-loop:stage-${stage}` }
+  const chosen = { label, phase: current, schema, agentType: `loter:stage-${stage}` }
   const reads = ['plan', 'review'].includes(stage)
   const model = (reads ? models.review : models.work) || {}
   if (model.model) {
