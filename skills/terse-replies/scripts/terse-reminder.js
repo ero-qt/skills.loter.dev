@@ -1,4 +1,4 @@
-// Builds the terse-replies reminder that the prompt and session hooks of the work-ethic plugin print.
+// Builds the terse-replies reminder that the prompt and session hooks print.
 // reply-check.js writes the hard rules a reply broke to `terse-slipped`. The next prompt shows them once in 1 short
 // line. A prompt like "explain ..." sets `terse-explain`, so reply-check.js leaves the length of that reply alone.
 // Each session has its own 2 flag files, so a flag never counts in another session.

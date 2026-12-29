@@ -62,7 +62,7 @@ The slice plan lets the branch review of SKILL.md find what a review of 1 commit
 - When signing needs a passphrase and the user is away, commit nothing more and report it.
 - Watch CI for up to 30 minutes. Still pending after that: report it as pending.
 - End the stretch with one report: what was done and pushed, what waits and why, then one question tool call with every queued decision.
-- The stretch is the task or the list the user named with `auto on`, plus the branches that work creates. The work-ethic hook ends it at a resumed session and at the first prompt whose folder is in another repo. The hook can't see work in another repo through `git -C` or absolute paths, a branch you didn't create or a new task. Each of those ends the stretch too: say `auto ended` and gate again.
+- The stretch is the task or the list the user named with `auto on`, plus the branches that work creates. A hook ends it at a resumed session and at the first prompt whose folder is in another repo. The hook can't see work in another repo through `git -C` or absolute paths, a branch you didn't create or a new task. Each of those ends the stretch too: say `auto ended` and gate again.
 
 ## Push and after the PR
 

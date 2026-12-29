@@ -5,7 +5,7 @@ description: "Use when the user changes or asks about a knob (auto mode, docs, i
 
 # Work ethic
 
-This skill ties together repo-writing, code-comments, terse-replies, design-research and work-loop. Its plugin runs the hooks of terse-replies and work-loop, keeps the knobs and counts how often a rule gets broken.
+This skill ties together repo-writing, code-comments, terse-replies, design-research and work-loop. It keeps the knobs and counts how often a rule gets broken.
 
 Paths like `<skills>/work-loop/...` start at the folder above this skill's base directory.
 

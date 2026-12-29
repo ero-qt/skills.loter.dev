@@ -7,7 +7,7 @@ force-for-plugin: true
 
 # Terse replies
 
-Every chat reply follows the terse-replies skill at the level in effect, for the whole session. The level is full until the user says "terse lite", "terse full" or "terse ultra", and the style is off after "normal replies" or "stop terse". The work-ethic plugin shows the rules of the level at the start of a session and after a compaction. After a reply that broke a rule, the next prompt gets that rule in 1 line.
+Every chat reply follows the terse-replies skill at the level in effect, for the whole session. The level is full until the user says "terse lite", "terse full" or "terse ultra", and the style is off after "normal replies" or "stop terse". A hook shows the rules of the level at the start of a session and after a compaction. After a reply that broke a rule, the next prompt gets that rule in 1 line.
 
 The rules that slip most often:
 

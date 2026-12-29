@@ -40,7 +40,7 @@ At scope `pr` 1 run covers the whole PR: `pr-l` when its largest commit is L, el
 
 ## Knobs
 
-The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loop/knobs.json`, like `{"docs": "on", "issues": "never"}`. Read it in the state check. Write a knob there unless the work-ethic hook did.
+The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loop/knobs.json`, like `{"docs": "on", "issues": "never"}`. Read it in the state check. Write a knob there unless a hook did.
 
 | Knob | Values | Default | What it changes |
 |---|---|---|---|

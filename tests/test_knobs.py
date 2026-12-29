@@ -8,11 +8,12 @@ import subprocess
 import tempfile
 import unittest
 
+from manifests import PLUGIN
+
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills", "work-ethic", "scripts", "knobs.js"))
 CHECK = os.path.abspath(os.path.join(os.path.dirname(SCRIPT), "..", "..", "terse-replies", "scripts", "reply-check.js"))
 LEDGER = os.path.abspath(os.path.join(os.path.dirname(SCRIPT), "..", "..", "work-loop", "scripts", "ledger.js"))
 SKILLS = os.path.abspath(os.path.join(os.path.dirname(SCRIPT), "..", ".."))
-MARKETPLACE = os.path.join(os.path.dirname(__file__), "..", ".claude-plugin", "marketplace.json")
 NODE = shutil.which("node") or "node"
 LONG_GATE = "\n".join([f"`file{index}.py`: change {index}" for index in range(17)] + ["`Add retry limit`", "Approve?"])
 
@@ -449,16 +450,15 @@ class KnobTables(KnobsCase):
 
 
 class PluginHooks(unittest.TestCase):
-    def test_only_work_ethic_has_hooks_and_every_script_exists(self):
-        with open(MARKETPLACE, encoding="utf-8") as file:
-            plugins = {plugin["name"]: plugin for plugin in json.load(file)["plugins"]}
-        root = os.path.dirname(os.path.dirname(MARKETPLACE))
+    def test_hooks_run_on_their_events_and_every_script_exists(self):
+        hooks = PLUGIN["hooks"]
+        root = os.path.dirname(SKILLS)
 
-        self.assertEqual([name for name, plugin in plugins.items() if "hooks" in plugin], ["work-ethic"])
-        hooks = plugins["work-ethic"]["hooks"]
         self.assertEqual(sorted(hooks), ["PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"])
         # knobs.js reads the source itself, so a matcher would only drop sources like `fork`.
         self.assertNotIn("matcher", hooks["SessionStart"][0])
+        self.assertEqual([(group["matcher"], hook["if"]) for group in hooks["PreToolUse"] for hook in group["hooks"]],
+                         [("Bash", "Bash(git *)"), ("PowerShell", "PowerShell(git *)")])
         for event, groups in hooks.items():
             for group in groups:
                 for hook in group["hooks"]:
