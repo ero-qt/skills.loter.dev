@@ -1,10 +1,13 @@
 // Checks each chat reply against the terse-replies rules on Stop and writes every broken rule to slips.jsonl in the
 // plugin data folder. It never blocks the turn or sends anything back, because a long reply can be one the user wanted.
+// It only prints an error when a script it loads is missing.
 // Hard findings break a rule the skill states outright. Soft findings are worth a look.
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { readUserKnobs } = require('../../work-ethic/scripts/knobs');
+const { flagFile } = require('./terse-reminder');
 
 const CHECKED_LEVELS = ['full', 'ultra'];
 const MAX_ANSWER_LINES = 3;
@@ -282,11 +285,8 @@ function soft(rule, detail) {
 }
 
 // The terse level is only ever saved in the user file, so the check reads it without the repo lookup. That lookup
-// would start git at the end of every turn. The other scripts are loaded inside the functions and not at the top
-// of the file, so a load error ends in the `catch` of the caller.
+// would start git at the end of every turn.
 function check(event) {
-    const { readUserKnobs } = require('../../work-ethic/scripts/knobs');
-    const { flagFile } = require('./terse-reminder');
     const level = readUserKnobs(dataDir).terse;
     const message = event.last_assistant_message;
     if (!CHECKED_LEVELS.includes(level) || typeof message !== 'string' || !message.trim()) {
@@ -315,8 +315,6 @@ function log(findings, event) {
     if (!findings.length) {
         return;
     }
-
-    const { flagFile } = require('./terse-reminder');
 
     const record = { time: new Date().toISOString(), check: 'reply', session_id: event.session_id, cwd: event.cwd };
     const lines = findings.map((finding) => JSON.stringify({ ...record, ...finding }) + '\n');

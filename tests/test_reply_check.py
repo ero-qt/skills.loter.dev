@@ -338,15 +338,16 @@ class ReplyCheck(unittest.TestCase):
 
         self.assertEqual(self.check(LONG_REPORT, transcript_path=transcript), [])
 
-    # The hook stays silent when a script it loads is missing, so a broken install doesn't print at every turn.
-    def test_missing_module_is_silent(self):
+    # The check exits with 1 when a script it loads is missing, because Claude Code doesn't stop the turn on that code.
+    def test_missing_module_fails_with_its_error(self):
         alone = os.path.join(self.data, "alone.js")
         shutil.copy(CHECK, alone)
         event = {"hook_event_name": "Stop", "last_assistant_message": "A — B.", "cwd": self.data}
         result = subprocess.run([NODE, alone], input=json.dumps(event), capture_output=True, encoding="utf-8",
                                 env=self.env, cwd=self.data)
 
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("Cannot find module '../../work-ethic/scripts/knobs'", result.stderr)
 
     # The reply is read as UTF-8, so a character of several bytes next to a dash doesn't hide the dash.
     def test_non_ascii_reply_is_read_as_utf8(self):
