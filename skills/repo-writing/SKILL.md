@@ -127,8 +127,8 @@ Error messages, labels, command help and other UI text are writing, so the voice
 - `-` for bullets. Mix prose and bullets the way the content wants, with no fixed "sentence then three bullets" template. Bullets are for listing things, especially long or repeating ones. Numbered lists are for steps. `###` headings split a PR or issue body into parts when it has distinct parts. After a lead-in that ends in a colon, bullets start lowercase, end in commas, and the last one ends in a period. After a lead-in that ends in a period, each bullet is a full sentence with a capital and a period. A list of separate changes or features without a lead-in has lowercase fragments without periods. Leave a blank line after a list.
 - `<details>` for anything long.
 - Backticks around code names, keywords and literal values (but not in a GitHub About field, which doesn't render them. An About line is a noun phrase like "A source-only package for...").
-- Numerals for numbers. American spelling. Acronyms and names in their proper case (JSON, Linux, Mac).
-- No em dashes, en dashes, ` -- ` as a dash or semicolon stand-ins. Rephrase into two sentences or a plain clause.
+- Numerals for numbers. American spelling unless the user picked British. Acronyms and names in their proper case (JSON, Linux, Mac).
+- No em dashes, en dashes, ` -- ` as a dash or semicolon stand-ins, unless the user allows dashes. Rephrase into two sentences or a plain clause.
 - No comma before "and" or "or" unless it ends a real list of three or more. No ", and" chains.
 - A closing ask or wrap-up sentence goes in its own paragraph.
 
@@ -142,7 +142,7 @@ Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder th
    python3 <skills>/repo-writing/scripts/prose_check.py draft.md
    ```
 
-   Use `--staged` to check the added lines of the staged diff (commit subjects are checked with `--text "<subject>"`). The last lines give the tells per 100 words for each file. Above 1 per 100, read the whole text again and rewrite the sentences, not just the flagged words. `--explain "<rule>"` prints why a rule flags a sentence and how to fix it.
+   Use `--staged` to check the added lines of the staged diff (commit subjects are checked with `--text "<subject>"`). The last lines give the tells per 100 words for each file. Above 1 per 100, read the whole text again and rewrite the sentences, not just the flagged words. `--explain "<rule>"` prints why a rule flags a sentence and how to fix it. Dashes, curly quotes, trailers, sign-offs and British spelling are only flagged when their knob turns them on (`<skills>/work-ethic/SKILL.md`), so check them by eye otherwise.
 
    The full check needs [Vale](https://vale.sh). `prose_check.py` runs it with the rules in `<skills>/repo-writing/vale`. When Vale is missing or fails, the check prints only the hard findings and exits with 2, with the reason on stderr. For a missing Vale that line also has the install command. Show the user that line.
 

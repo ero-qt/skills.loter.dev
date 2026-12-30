@@ -124,8 +124,10 @@ WHOLE_TEXT = ("same verb in many sentences",)
 
 
 def run(*args, stdin=None, cwd=None, env=None):
-    result = subprocess.run([sys.executable, "-I", SCRIPT, *args], input=stdin, capture_output=True, cwd=cwd,
-                            env=env, encoding="utf-8")
+    # An empty data folder and a folder outside a repo keep the machine's knobs out.
+    env = dict(env or os.environ, CLAUDE_PLUGIN_DATA="")
+    result = subprocess.run([sys.executable, "-I", SCRIPT, *args], input=stdin, capture_output=True,
+                            cwd=cwd or tempfile.gettempdir(), env=env, encoding="utf-8")
     return result.returncode, result.stdout
 
 

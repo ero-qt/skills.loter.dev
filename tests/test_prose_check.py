@@ -15,6 +15,7 @@ import unittest
 from unittest import mock
 
 SCRIPT = os.path.join(os.path.dirname(__file__), "..", "skills", "repo-writing", "scripts", "prose_check.py")
+KNOBS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills", "work-ethic", "scripts", "knobs.js"))
 RULES = os.path.join(os.path.dirname(__file__), "..", "skills", "repo-writing", "vale", "styles", "Tells")
 # The Vale of the machine, or a stand-in that prints an empty result. The script stops without Vale, so the tests
 # of its own rules need one.
@@ -43,16 +44,28 @@ def tearDownModule():
         shutil.rmtree(STAND_IN, ignore_errors=True)
 
 
-def run_process(*args, stdin=None, cwd=None, env=None):
-    """Runs the script with the Vale of the tests unless `env` is given."""
+def write_knobs(folder, knobs):
+    """Writes a knobs file. A string goes in as it is, for a broken file."""
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "knobs.json"), "w", encoding="utf-8") as file:
+        file.write(knobs if isinstance(knobs, str) else json.dumps(knobs))
+
+
+def run_process(*args, stdin=None, cwd=None, env=None, knobs=None):
+    """Runs the script with the Vale of the tests unless `env` is given.
+
+    The user file has `knobs`. Without a `cwd` the script runs outside a repo, so it never reads the machine's knobs.
+    """
     if env is None:
         env = dict(os.environ, VALE=VALE)
-    return subprocess.run([sys.executable, "-I", SCRIPT, *args], input=stdin, capture_output=True,
-                          cwd=cwd, env=env, encoding="utf-8")
+    with tempfile.TemporaryDirectory() as data:
+        write_knobs(data, knobs or {})
+        return subprocess.run([sys.executable, "-I", SCRIPT, *args], input=stdin, capture_output=True,
+                              cwd=cwd or data, env=dict(env, CLAUDE_PLUGIN_DATA=data), encoding="utf-8")
 
 
-def run(*args, stdin=None, cwd=None, env=None):
-    result = run_process(*args, stdin=stdin, cwd=cwd, env=env)
+def run(*args, **options):
+    result = run_process(*args, **options)
     return result.returncode, result.stdout
 
 
@@ -63,24 +76,164 @@ def git(cwd, *args):
                    cwd=cwd, check=True, capture_output=True)
 
 
-class HardRules(unittest.TestCase):
-    def test_em_dash_fails(self):
-        code, out = run("--text", "the scan — then it stops")
-        self.assertEqual(code, 1)
-        self.assertIn("em or en dash", out)
+CO_AUTHOR = "Co-Authored-By: someone <a@b.c>"
+GENERATED = "Generated with [Claude Code](https://claude.com/claude-code)"
+SIGN_OFF = "Signed-off-by: someone <a@b.c>"
 
-    def test_curly_quote_on_stdin_fails(self):
-        code, out = run(stdin="it’s fine\n")
-        self.assertEqual(code, 1)
-        self.assertIn("curly quote", out)
+NO_DASHES = {"dashes": "off"}
 
-    def test_trailer_line_fails(self):
-        code, out = run("--text", "Co-Authored-By: someone <a@b.c>")
-        self.assertEqual(code, 1)
-        self.assertIn("trailer", out)
+# Each knob gets the value that turns its rules on, the other value and a text for each finding.
+PICKED = {
+    "dashes": ("off", "on", {"the scan — then it stops": "hard: em or en dash",
+                             "pages 3–4": "hard: em or en dash",
+                             "the scan -- then it stops": "hard: double hyphen used as a dash"}),
+    "curly-quotes": ("off", "on", {"it’s fine": "hard: curly quote"}),
+    "trailers": ("off", "on", {CO_AUTHOR: "hard: trailer", GENERATED: "hard: trailer"}),
+    "signoff": ("off", "on", {SIGN_OFF: "hard: sign-off"}),
+    "spelling": ("american", "british", {"otherwise we initialise it": "check: British spelling"}),
+}
+
+
+class PickedRules(unittest.TestCase):
+    def test_em_dash_passes_without_a_saved_choice(self):
+        self.assertEqual(run("--text", "the scan — then it stops"), (0, "0 hard, 0 to check\n"))
+
+    def test_each_rule_follows_its_own_knob(self):
+        others = {knob: on for knob, (on, _, _) in PICKED.items()}
+        for knob, (on, off, texts) in PICKED.items():
+            for text, finding in texts.items():
+                with self.subTest(knob=knob, text=text):
+                    code, out = run("--text", text, knobs={knob: on})
+                    self.assertIn(f"<text>:1: {finding}: {text} (`{knob} {on}`)\n", out)
+                    self.assertEqual(code, 1 if finding.startswith("hard") else 0)
+                    for knobs in [dict(others, **{knob: off}), {}]:
+                        code, out = run("--text", text, knobs=knobs)
+                        self.assertEqual(code, 0)
+                        self.assertNotIn(finding, out)
+
+    def test_every_mode_follows_the_knobs(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            draft = os.path.join(repo, "draft.md")
+            with open(draft, "w", encoding="utf-8", newline="\n") as file:
+                file.write("It’s fine.\n")
+            git(repo, "add", "draft.md")
+
+            for args, stdin in [([draft], None), ([], "It’s fine.\n"), (["--text", "It’s fine."], None),
+                                (["--staged"], None)]:
+                with self.subTest(args=args):
+                    self.assertEqual(run(*args, stdin=stdin, cwd=repo)[0], 0)
+                    code, out = run(*args, stdin=stdin, cwd=repo, knobs={"curly-quotes": "off"})
+                    self.assertEqual(code, 1)
+                    self.assertIn(":1: hard: curly quote", out)
+
+    def test_repo_file_wins_over_the_user_file(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            subfolder = os.path.join(repo, "docs")
+            os.makedirs(subfolder)
+            # The user file counts when the repo file is broken or has a value the knob doesn't take.
+            for repo_knobs, user_knobs, code in [({"dashes": "on"}, {"dashes": "off"}, 0),
+                                                 ({"dashes": "off"}, {"dashes": "on"}, 1),
+                                                 ({"dashes": "off"}, {}, 1),
+                                                 ({"signoff": "off"}, {"dashes": "off"}, 1),
+                                                 ({"dashes": "never"}, {"dashes": "off"}, 1),
+                                                 ("{broken", {"dashes": "off"}, 1)]:
+                write_knobs(os.path.join(repo, ".git", "work-loop"), repo_knobs)
+                with self.subTest(repo=repo_knobs, user=user_knobs):
+                    result = run("--text", "the scan — then", cwd=subfolder, knobs=user_knobs)
+                    self.assertEqual(result[0], code)
+
+    def test_worktree_reads_the_knobs_of_its_repo(self):
+        with tempfile.TemporaryDirectory() as folder:
+            repo, worktree = os.path.join(folder, "repo"), os.path.join(folder, "worktree")
+            os.makedirs(repo)
+            git(repo, "init", "-q")
+            git(repo, "commit", "-q", "--allow-empty", "-m", "x")
+            git(repo, "worktree", "add", "-q", worktree)
+            write_knobs(os.path.join(repo, ".git", "work-loop"), {"dashes": "off"})
+
+            self.assertEqual(run("--text", "the scan — then", cwd=worktree)[0], 1)
+
+    def test_value_counts_in_any_case_and_with_extra_spaces(self):
+        self.assertEqual(run("--text", "the scan — then", knobs={"dashes": "  OFF "})[0], 1)
+
+    def test_broken_user_file_counts_as_not_saved(self):
+        for knobs in ["{broken", "[]", "null", '"dashes"', {"dashes": ["off"]}, {"dashes": False}, {"dashes": "never"}]:
+            with self.subTest(knobs=knobs):
+                result = run_process("--text", "the scan — then", knobs=knobs)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "0 hard, 0 to check\n", ""))
+
+    # Python's JSON reader raises a RecursionError for this file, which isn't a ValueError.
+    def test_deeply_nested_user_file_counts_as_not_saved(self):
+        nested = "[" * 200_000 + "]" * 200_000
+        result = run_process("--text", "the scan — then", knobs=f'{{"x": {nested}}}')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "0 hard, 0 to check\n", ""))
+
+    def test_unreadable_or_unset_user_folder_counts_as_not_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, "knobs.json"))
+            env = dict(os.environ, VALE=VALE)
+            env.pop("CLAUDE_PLUGIN_DATA", None)
+            for extra in [{}, {"CLAUDE_PLUGIN_DATA": ""}, {"CLAUDE_PLUGIN_DATA": folder},
+                          {"CLAUDE_PLUGIN_DATA": os.path.join(folder, "missing")}]:
+                with self.subTest(extra=list(extra.values())):
+                    result = subprocess.run([sys.executable, "-I", SCRIPT, "--text", "the scan — then"], cwd=folder,
+                                            env=dict(env, **extra), capture_output=True, encoding="utf-8")
+                    self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    # knobs.js has its own list of the knobs and their values, so this saves every value with that script.
+    @unittest.skipIf(shutil.which("node") is None, "node is not installed")
+    def test_knobs_saved_by_the_knobs_script_are_followed(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            for knob, (on, off, texts) in PICKED.items():
+                for value in (on, off):
+                    subprocess.run(["node", KNOBS, "--data", os.path.join(repo, "data"), "set", knob, value],
+                                   cwd=repo, check=True, capture_output=True)
+                    for text, finding in texts.items():
+                        with self.subTest(knob=knob, value=value, text=text):
+                            self.assertEqual(finding in run("--text", text, cwd=repo)[1], value == on)
+
+    def test_line_with_2_tells_only_gets_the_picked_one(self):
+        text = "it’s a scan — then it stops"
+        for knobs, rules in [({"dashes": "off"}, ["em or en dash"]), ({"curly-quotes": "off"}, ["curly quote"]),
+                             ({"dashes": "off", "curly-quotes": "off"}, ["em or en dash", "curly quote"])]:
+            with self.subTest(knobs=knobs):
+                self.assertEqual(re.findall(r"hard: ([^:]+):", run("--text", text, knobs=knobs)[1]), rules)
+
+    # A rule that is off doesn't raise the tells per 100 words either.
+    def test_density_line_counts_only_the_picked_rules(self):
+        draft = "The build caches the restore step — every time.\n"
+        self.assertNotIn("tells: 1 in", run_file(draft)[1])
+        self.assertIn("tells: 1 in", run_file(draft, knobs=NO_DASHES)[1])
+
+    def test_staged_code_comment_follows_the_knobs(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            with open(os.path.join(repo, "a.py"), "w", encoding="utf-8", newline="\n") as file:
+                file.write("x = 1  # sets the count \u2014 once\n")
+            git(repo, "add", "a.py")
+
+            self.assertEqual(run("--staged", cwd=repo)[0], 0)
+            code, out = run("--staged", cwd=repo, knobs=NO_DASHES)
+            self.assertEqual(code, 1)
+            self.assertIn("a.py:1: hard: em or en dash", out)
+
+    def test_nul_byte_fails_without_a_saved_choice(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            with open(os.path.join(repo, "a.md"), "wb") as file:
+                file.write(b"The build caches the restore step.\0\n" + b"It reads 1 file.\n" * 4)
+            git(repo, "add", "a.md")
+
+            code, out = run("--staged", cwd=repo)
+
+            self.assertEqual(code, 1)
+            self.assertIn("a.md:0: hard: NUL byte in a text file", out)
 
     def test_generated_with_in_prose_passes(self):
-        code, out = run("--text", "the bindings are generated with bindgen")
+        code, out = run("--text", "the bindings are generated with bindgen", knobs={"trailers": "off"})
         self.assertEqual(code, 0)
         self.assertIn("0 hard, 0 to check", out)
 
@@ -94,15 +247,13 @@ class CheckRules(unittest.TestCase):
         self.assertIn("'name' as a verb", out)
         self.assertIn("'lands'", out)
 
-    def test_british_spelling_after_an_allowed_word_is_flagged(self):
-        _, out = run("--text", "otherwise we initialise it")
-        self.assertIn("British spelling", out)
-
     def test_american_spelling_passes(self):
-        self.assertEqual(run("--text", "in favor of the color behavior")[1], "0 hard, 0 to check\n")
+        _, out = run("--text", "in favor of the color behavior", knobs={"spelling": "american"})
+        self.assertEqual(out, "0 hard, 0 to check\n")
 
     def test_allowed_ise_words_pass(self):
-        self.assertEqual(run("--text", "a surprising and promising result, the cruise ends")[1], "0 hard, 0 to check\n")
+        _, out = run("--text", "a surprising and promising result, the cruise ends", knobs={"spelling": "american"})
+        self.assertEqual(out, "0 hard, 0 to check\n")
 
     def test_greeting_exclamation_passes(self):
         self.assertEqual(run("--text", "Hey! I closed mine in favor of yours.")[1], "0 hard, 0 to check\n")
@@ -135,12 +286,12 @@ def load_script():
     return module
 
 
-def run_file(text, name="draft.md"):
+def run_file(text, name="draft.md", **options):
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, name)
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(text)
-        return run(path)
+        return run(path, **options)
 
 
 class SpecRules(unittest.TestCase):
@@ -224,7 +375,7 @@ class SpecRules(unittest.TestCase):
         text = "#" * 2 + " Heading\n\nThe build is robust and caches the restore step — every time.\n"
         for name in ("SKILL.md", "tells.md"):
             with self.subTest(name=name):
-                code, out = run_file(text, name)
+                code, out = run_file(text, name, knobs=NO_DASHES)
                 self.assertEqual(code, 1)
                 self.assertIn("hard: em or en dash", out)
                 self.assertNotIn("jargon or sales word", out)
@@ -258,6 +409,15 @@ class Explain(unittest.TestCase):
         self.assertIn("Level: Sentence", out)
         self.assertIn("Bad: ", out)
         self.assertIn("Good: ", out)
+
+    def test_explain_prints_a_rule_that_its_knob_turned_off(self):
+        off = {knob: value for knob, (_, value, _) in PICKED.items()}
+        for _, _, texts in PICKED.values():
+            for finding in texts.values():
+                rule = finding.split(": ")[1]
+                with self.subTest(rule=rule):
+                    self.assertEqual(run("--explain", rule, knobs=off), run("--explain", rule))
+                    self.assertEqual(run("--explain", rule, knobs=off)[0], 0)
 
     def test_explain_of_an_unknown_rule_fails(self):
         code, out = run("--explain", "no such rule")
@@ -438,7 +598,7 @@ class Fences(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as file:
             file.write(draft)
         try:
-            self.assertEqual(run(file.name), (0, "0 hard, 0 to check\n"))
+            self.assertEqual(run(file.name, knobs=NO_DASHES), (0, "0 hard, 0 to check\n"))
         finally:
             os.unlink(file.name)
 
@@ -447,7 +607,7 @@ class Fences(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as file:
             file.write(draft)
         try:
-            code, out = run(file.name)
+            code, out = run(file.name, knobs=NO_DASHES)
             self.assertEqual(code, 1)
             self.assertIn(":2: hard: em or en dash", out)
             self.assertNotIn(":4:", out)
@@ -457,7 +617,8 @@ class Fences(unittest.TestCase):
     def test_markdown_wrapper_fence_is_checked_as_prose(self):
         for info in ("markdown", "md"):
             with self.subTest(info=info):
-                code, out = run_file(f"````{info}\nthe scan — then\n```rust\nlet a = 1; // b -- c\n```\n````\n")
+                code, out = run_file(f"````{info}\nthe scan — then\n```rust\nlet a = 1; // b -- c\n```\n````\n",
+                                     knobs=NO_DASHES)
                 self.assertEqual(code, 1)
                 self.assertIn(":2: hard: em or en dash", out)
                 self.assertNotIn(":4:", out)
@@ -474,7 +635,7 @@ class Fences(unittest.TestCase):
                 file.write("# a\n\n```\ncode one\ncode two -- added\n```\nthe scan — then\n")
             git(repo, "add", "a.md")
 
-            code, out = run("--staged", cwd=repo)
+            code, out = run("--staged", cwd=repo, knobs=NO_DASHES)
 
             self.assertEqual(code, 1)
             self.assertNotIn("a.md:5:", out)
@@ -490,7 +651,7 @@ class StagedPaths(unittest.TestCase):
                 file.write("the scan — then\n")
             git(repo, "add", name)
 
-            code, out = run("--staged", cwd=repo)
+            code, out = run("--staged", cwd=repo, knobs=NO_DASHES)
 
             self.assertEqual(code, 1)
             self.assertIn(f"{name}:1: hard: em or en dash", out)
@@ -536,21 +697,21 @@ class ValeCall(unittest.TestCase):
             fake = os.path.join(folder, "vale.exe")
             with open(fake, "w", encoding="utf-8") as file:
                 file.write("not a program\n")
-            result = run_process("--text", "the scan — then", env=env_with(VALE=fake))
+            result = run_process("--text", "the scan — then", env=env_with(VALE=fake), knobs=NO_DASHES)
 
         self.assert_fails_for_broken_vale(result, "")
 
     def test_vale_that_exits_with_an_error_stops_the_run(self):
         with tempfile.TemporaryDirectory() as folder:
             vale = broken_vale(folder, "E100 bad config", 3)
-            result = run_process("--text", "the scan — then", env=env_with(VALE=vale))
+            result = run_process("--text", "the scan — then", env=env_with(VALE=vale), knobs=NO_DASHES)
 
         self.assert_fails_for_broken_vale(result, "E100 bad config")
 
     def test_vale_output_that_isnt_json_stops_the_run(self):
         with tempfile.TemporaryDirectory() as folder:
             vale = broken_vale(folder, "not json", 0)
-            result = run_process("--text", "the scan — then", env=env_with(VALE=vale))
+            result = run_process("--text", "the scan — then", env=env_with(VALE=vale), knobs=NO_DASHES)
 
         self.assert_fails_for_broken_vale(result, "not json")
 
@@ -558,13 +719,17 @@ class ValeCall(unittest.TestCase):
         module = load_script()
 
         def fake(args, **options):
+            if args[0] == "git":
+                raise FileNotFoundError(args[0])
             raise subprocess.TimeoutExpired(args, options["timeout"])
 
         # The script sets the encoding of its streams, which needs a TextIOWrapper.
         out, err = (io.TextIOWrapper(io.BytesIO(), encoding="utf-8") for _ in range(2))
         with tempfile.TemporaryDirectory() as folder:
             vale = broken_vale(folder, "{}", 0)
-            with mock.patch.dict(os.environ, VALE=vale), mock.patch.object(module.subprocess, "run", fake), \
+            write_knobs(folder, NO_DASHES)
+            with mock.patch.dict(os.environ, VALE=vale, CLAUDE_PLUGIN_DATA=folder), \
+                    mock.patch.object(module.subprocess, "run", fake), \
                     mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
                 code = module.main(["--text", "the scan — then"])
 
@@ -575,18 +740,6 @@ class ValeCall(unittest.TestCase):
 
 
 class NothingToCheck(unittest.TestCase):
-    def test_staged_nul_byte_fails(self):
-        with tempfile.TemporaryDirectory() as repo:
-            git(repo, "init", "-q")
-            with open(os.path.join(repo, "a.md"), "wb") as file:
-                file.write(b"The build caches the restore step.\0\n" + b"It reads 1 file.\n" * 4)
-            git(repo, "add", "a.md")
-
-            code, out = run("--staged", cwd=repo)
-
-            self.assertEqual(code, 1)
-            self.assertIn("a.md:0: hard: NUL byte in a text file", out)
-
     # A commit with only deletions stages no text, so no rule has anything to read.
     def test_staged_without_text_passes_before_looking_for_vale(self):
         with tempfile.TemporaryDirectory() as repo:
@@ -638,7 +791,7 @@ class MissingVale(unittest.TestCase):
 
     # The commit guard reads the hard findings from the output, so they still print before the script stops.
     def test_hard_findings_still_print_without_vale(self):
-        result = run_process("--text", "the scan — then", env=env_with(VALE=MISSING_VALE))
+        result = run_process("--text", "the scan — then", env=env_with(VALE=MISSING_VALE), knobs=NO_DASHES)
 
         self.assertEqual(result.returncode, 2)
         self.assertIn("<text>:1: hard: em or en dash", result.stdout)

@@ -70,9 +70,9 @@ The Knobs section of work-loop and the Levels table of terse-replies give the de
 - `signoff off` stops commits with a `Signed-off-by` line and `git commit -s`.
 - `dashes off` stops commits with an em dash, an en dash or ` -- ` as a dash.
 - `curly-quotes off` stops commits with curly quotes.
-- `spelling american` flags British forms. `spelling british` turns that rule off.
+- `spelling american` makes the prose check flag British forms, which doesn't stop a commit. `spelling british` turns that rule off.
 
-`on` allows what `off` stops.
+`on` allows what `off` stops. The prose check of repo-writing flags trailers, sign-offs, dashes and curly quotes in drafts too.
 
 Where each knob is saved:
 

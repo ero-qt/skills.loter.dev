@@ -109,6 +109,7 @@ class CommitGuard(unittest.TestCase):
 
     # Commands that don't commit are never checked.
     def test_other_commands_pass(self):
+        self.set_knobs(dashes="off")
         self.stage("notes.md", f"A {DASH} B\n")
 
         for command in ["git status", "git log --grep commit", "echo git commit", "npm test"]:
@@ -163,13 +164,14 @@ class CommitGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(self.guard(command))
 
-    def test_trailer_is_reported_once(self):
-        self.set_knobs(trailers="off")
+    def test_blocked_line_is_reported_once(self):
+        self.set_knobs(trailers="off", signoff="off")
         self.stage("parser.py", "x = 1\n")
 
-        self.guard(f'git commit -m "Add parser" -m "{TRAILER}"')
-
-        self.assertEqual([slip["rule"] for slip in self.slips()], ["trailer"])
+        for count, line in enumerate([TRAILER, SIGN_OFF], 1):
+            with self.subTest(line=line):
+                self.guard(f'git commit -m "Add parser" -m "{line}"')
+                self.assertEqual([slip["rule"] for slip in self.slips()], ["trailer"] * count)
 
     # `--signoff` adds a Signed-off-by line to the message.
     def signoff_commands(self):
@@ -273,6 +275,7 @@ class CommitGuard(unittest.TestCase):
 
     # Other findings still count when a sign-off passes.
     def test_dash_next_to_a_signoff_is_denied(self):
+        self.set_knobs(dashes="off")
         self.stage("parser.py", "x = 1\n")
 
         output = self.guard(f'git commit -s -m "Add parser {DASH} now" -m "{SIGN_OFF}"')
@@ -293,12 +296,14 @@ class CommitGuard(unittest.TestCase):
 
     # A hard finding of the prose check in the staged lines denies the commit.
     def test_hard_prose_finding_in_staged_lines_is_denied(self):
+        self.set_knobs(dashes="off")
         self.stage("notes.md", f"The parser stops {DASH} it reads 1 line.\n")
 
         self.assert_denied(self.guard(), "prose check", "notes.md")
 
     # Text that belongs to someone else, like a license or a house style with dashes, can stay with a ledger reason.
     def test_ledger_reason_keeps_staged_prose(self):
+        self.set_knobs(dashes="off")
         self.stage("LICENSE.txt", "Copyright 2019–2024 “The Authors”\n")
 
         self.assert_denied(self.guard(), "prose check", 'add prose "keep:')
@@ -312,6 +317,7 @@ class CommitGuard(unittest.TestCase):
 
     # The reason keeps text in staged files only. The commit message is always new text.
     def test_ledger_reason_doesnt_keep_the_message(self):
+        self.set_knobs(dashes="off")
         self.stage("parser.py", "x = 1\n")
         self.ledger("prose", "keep: license text")
 
@@ -323,13 +329,60 @@ class CommitGuard(unittest.TestCase):
 
         self.assertIsNone(self.guard())
 
-    def test_dash_in_the_subject_is_denied(self):
+    def test_dash_in_the_subject_is_denied_at_dashes_off(self):
+        self.stage("parser.py", "x = 1\n")
+        command = f'git commit -m "Add parser {DASH} with tests"'
+
+        self.assertIsNone(self.guard(command))
+        self.set_knobs(dashes="off")
+        self.assert_denied(self.guard(command), "prose check", "message", "`dashes off`")
+
+    # The prose check that the guard starts reads the user's file from the plugin data folder.
+    def test_dash_is_denied_at_dashes_off_in_the_user_file(self):
+        with open(os.path.join(self.data, "knobs.json"), "w", encoding="utf-8") as file:
+            json.dump({"dashes": "off"}, file)
+        self.stage("notes.md", f"The parser stops {DASH} it reads 1 line.\n")
+
+        self.assert_denied(self.guard(), "prose check", "notes.md")
+
+    def test_prose_check_reads_the_same_user_file_without_a_plugin_data_folder(self):
+        folder = os.path.join(self.data, ".claude")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "knobs.json"), "w", encoding="utf-8") as file:
+            json.dump({"dashes": "off"}, file)
+        del self.env["CLAUDE_PLUGIN_DATA"]
+        # `os.homedir()` reads HOME, or USERPROFILE on Windows
+        self.env.update(HOME=self.data, USERPROFILE=self.data)
+        self.stage("notes.md", f"The parser stops {DASH} it reads 1 line.\n")
+
+        self.assert_denied(self.guard(), "prose check", "notes.md", "`dashes off`")
+
+    # The guard only leaves out the trailer rules for the message, so staged files and other rules still count.
+    def test_blocked_line_in_a_staged_file_is_denied(self):
+        self.stage("notes.md", f"{SIGN_OFF}\n")
+
+        self.assertIsNone(self.guard())
+        self.set_knobs(signoff="off")
+        self.assert_denied(self.guard(), "notes.md:1: hard: sign-off", "`signoff off`")
+
+    def test_dash_inside_a_blocked_trailer_line_is_reported_too(self):
+        self.set_knobs(trailers="off", dashes="off")
         self.stage("parser.py", "x = 1\n")
 
-        self.assert_denied(self.guard(f'git commit -m "Add parser {DASH} with tests"'), "prose check", "message")
+        output = self.guard(f'git commit -m "Add parser" -m "Co-Authored-By: A {DASH} B <a@example.com>"')
+
+        self.assert_denied(output, "`trailers off`", "`dashes off`")
+        self.assertEqual([slip["rule"] for slip in self.slips()], ["trailer", "prose check"])
+
+    def test_british_spelling_never_stops_a_commit(self):
+        self.set_knobs(spelling="american")
+        self.stage("notes.md", "The parser initialises the colour table.\n")
+
+        self.assertIsNone(self.guard('git commit -m "Initialise the colour table"'))
 
     # Short flags can come together, like `-qm` or `-vm`.
     def test_dash_in_a_message_after_joined_flags_is_denied(self):
+        self.set_knobs(dashes="off")
         self.stage("parser.py", "x = 1\n")
 
         self.assert_denied(self.guard(f'git commit -qm "Add parser {DASH} with tests"'), "prose check", "message")
@@ -576,7 +629,7 @@ class CommitGuard(unittest.TestCase):
 
     # A PowerShell here-string ends only at `'@` on its own line, so an apostrophe inside doesn't end it.
     def test_powershell_here_string_message_is_checked(self):
-        self.set_knobs(trailers="off")
+        self.set_knobs(dashes="off", trailers="off")
         self.stage("parser.py", "x = 1\n")
 
         dash = self.guard(f"git commit -m @'\nAdd parser that doesn't stop {DASH} now\n'@", tool="PowerShell")
@@ -601,6 +654,7 @@ class CommitGuard(unittest.TestCase):
 
     # PowerShell doubles a quote to escape it and keeps backslashes as they are.
     def test_powershell_quotes_and_paths(self):
+        self.set_knobs(dashes="off")
         self.stage(".env", "TOKEN=1\n")
         elsewhere = self.data
 
@@ -610,7 +664,7 @@ class CommitGuard(unittest.TestCase):
 
     # Claude Code writes Bash commit messages as a heredoc inside `$(cat ...)`.
     def test_cat_heredoc_message_is_checked(self):
-        self.set_knobs(trailers="off")
+        self.set_knobs(dashes="off", trailers="off")
         self.stage("parser.py", "x = 1\n")
         form = "git commit -m \"$(cat <<'EOF'\n{}\nEOF\n)\""
 
@@ -620,6 +674,7 @@ class CommitGuard(unittest.TestCase):
 
     # A heredoc that writes a file isn't a command, also without a space before `<<`.
     def test_heredoc_body_is_not_a_command(self):
+        self.set_knobs(dashes="off")
         self.stage("parser.py", "x = 1\n")
 
         for start in ["cat <<'EOF' > run.sh", "cat<<'EOF' > run.sh"]:
@@ -639,6 +694,7 @@ class CommitGuard(unittest.TestCase):
 
     # Without the prose check script the other checks still run.
     def test_missing_prose_check_skips_only_the_prose_check(self):
+        self.set_knobs(dashes="off")
         skills = os.path.dirname(os.path.dirname(SCRIPTS))
         copy = os.path.join(self.data, "skills", "work-loop", "scripts")
         for skill, name in [("work-loop", "commit-guard.js"), ("work-loop", "ledger.js"), ("work-ethic", "knobs.js"),
@@ -659,6 +715,7 @@ class CommitGuard(unittest.TestCase):
 
     # Without Python on the path the other checks still run.
     def test_missing_python_skips_only_the_prose_check(self):
+        self.set_knobs(dashes="off")
         folders = {os.path.dirname(shutil.which(name)) for name in ["node", "git"]}
         if any(shutil.which(name, path=os.pathsep.join(folders)) for name in ["python", "python3"]):
             self.skipTest("python sits next to node or git")

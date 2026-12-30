@@ -364,7 +364,7 @@ function proseCheck(dir, args, where) {
         return [];
     }
 
-    const env = { ...process.env, PYTHONIOENCODING: 'utf-8' };
+    const env = { ...process.env, CLAUDE_PLUGIN_DATA: dataDir, PYTHONIOENCODING: 'utf-8' };
     const result = spawnSync(PYTHON, [PROSE_CHECK, ...args], { cwd: dir, encoding: 'utf8', env, timeout: 30000 });
     if (result.error || typeof result.stdout !== 'string') {
         return [];
@@ -432,10 +432,10 @@ function check(event) {
         findings.push({ rule: 'prose check', kind: keep ? 'soft' : 'hard', detail: line, hint });
     }
 
-    // The knobs above pick the trailer lines that the message can't have, so the trailer rule of the prose check is
-    // left out.
+    // The check above already reports the trailer and sign-off lines of the message, so those rules of the prose check
+    // are left out.
     const messageProse = message.trim() ? proseCheck(dir, ['--text', message], 'message') : [];
-    for (const line of messageProse.filter((item) => !/: hard: trailer:/.test(item))) {
+    for (const line of messageProse.filter((item) => !/^message:\d+: hard: (trailer|sign-off):/.test(item))) {
         findings.push(hard('prose check', line));
     }
 
