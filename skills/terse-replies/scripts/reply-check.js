@@ -4,9 +4,8 @@
 // Hard findings break a rule the skill states outright. Soft findings are worth a look.
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { readUserKnobs } = require('../../work-ethic/scripts/knobs');
+const { dataDirOf, readUserKnobs } = require('../../work-ethic/scripts/knobs');
 const { flagFile } = require('./terse-reminder');
 
 const CHECKED_LEVELS = ['full', 'ultra'];
@@ -16,7 +15,7 @@ const MAX_GATE_LINES = 12;
 const MAX_WORDS_PER_LINE_AT_ULTRA = 12;
 const TRANSCRIPT_CHUNK_BYTES = 64 * 1024;
 
-const dataDir = process.env.CLAUDE_PLUGIN_DATA || path.join(os.homedir(), '.claude');
+const dataDir = dataDirOf();
 
 function readFile(file) {
     try {

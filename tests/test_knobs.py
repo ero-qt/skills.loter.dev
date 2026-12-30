@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -14,6 +15,8 @@ SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills",
 CHECK = os.path.abspath(os.path.join(os.path.dirname(SCRIPT), "..", "..", "terse-replies", "scripts", "reply-check.js"))
 LEDGER = os.path.abspath(os.path.join(os.path.dirname(SCRIPT), "..", "..", "work-loop", "scripts", "ledger.js"))
 SKILLS = os.path.abspath(os.path.join(os.path.dirname(SCRIPT), "..", ".."))
+PROSE_CHECK = os.path.join(SKILLS, "repo-writing", "scripts", "prose_check.py")
+STATUS = os.path.join(SKILLS, "work-ethic", "scripts", "status.js")
 NODE = shutil.which("node") or "node"
 LONG_GATE = "\n".join([f"`file{index}.py`: change {index}" for index in range(17)] + ["`Add retry limit`", "Approve?"])
 
@@ -52,7 +55,8 @@ class KnobsCase(unittest.TestCase):
         self.repo = tempfile.mkdtemp()
         self.data = tempfile.mkdtemp()
         self.outside = tempfile.mkdtemp()
-        self.env = dict(os.environ, CLAUDE_PLUGIN_DATA=self.data, **GIT_ENV)
+        # An empty value keeps the machine's own folder and env file out.
+        self.env = dict(os.environ, CLAUDE_PLUGIN_DATA=self.data, LOTER_DATA="", CLAUDE_ENV_FILE="", **GIT_ENV)
         subprocess.run(["git", "init", "-q"], cwd=self.repo, env=self.env, check=True)
 
     def tearDown(self):
@@ -73,6 +77,14 @@ class KnobsCase(unittest.TestCase):
             return ""
         output = json.loads(result.stdout)["hookSpecificOutput"]
         self.assertEqual(output["hookEventName"], "UserPromptSubmit")
+        return output["additionalContext"]
+
+    def session(self, source="startup"):
+        event = {"hook_event_name": "SessionStart", "session_id": "one", "cwd": self.repo, "source": source}
+        result = self.run_script("session", stdin=json.dumps(event))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = json.loads(result.stdout)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "SessionStart")
         return output["additionalContext"]
 
     def show(self, *args, cwd=None):
@@ -386,14 +398,6 @@ class Knobs(KnobsCase):
 
 # The prompt and session hooks also bring back the terse-replies rules.
 class TerseReminder(KnobsCase):
-    def session(self, source="startup"):
-        event = {"hook_event_name": "SessionStart", "session_id": "one", "cwd": self.repo, "source": source}
-        result = self.run_script("session", stdin=json.dumps(event))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        output = json.loads(result.stdout)["hookSpecificOutput"]
-        self.assertEqual(output["hookEventName"], "SessionStart")
-        return output["additionalContext"]
-
     def end_turn(self, message, session="one"):
         event = {"hook_event_name": "Stop", "session_id": session, "stop_hook_active": False,
                  "last_assistant_message": message, "cwd": self.repo}
@@ -501,6 +505,113 @@ class TerseReminder(KnobsCase):
 
         self.session("resume")
         self.assertIn("gated", self.show("--session", "one"))
+
+
+# Only hooks get CLAUDE_PLUGIN_DATA, so the session hook exports the folder to the Bash commands of the session.
+class DataFolderInTheSession(KnobsCase):
+    def setUp(self):
+        super().setUp()
+        self.env_file = os.path.join(self.outside, "env.sh")
+        self.env["CLAUDE_ENV_FILE"] = self.env_file
+
+    def write_env_file(self, text):
+        with open(self.env_file, "w", encoding="utf-8") as file:
+            file.write(text)
+
+    def read_env_file(self):
+        with open(self.env_file, encoding="utf-8") as file:
+            return file.read()
+
+    def use_data_folder(self, name):
+        self.data_folder = os.path.join(self.data, name)
+        os.makedirs(self.data_folder)
+        self.env["CLAUDE_PLUGIN_DATA"] = self.data_folder
+
+    def test_session_hook_writes_the_data_folder_to_the_env_file(self):
+        self.session()
+
+        self.assertEqual(self.read_env_file(), f"export LOTER_DATA='{self.data}'\n")
+
+    # PowerShell only gets the variables when each quoted part is in plain single or double quotes.
+    def test_quote_in_the_folder_goes_in_double_quotes(self):
+        self.use_data_folder("it's $HOME")
+        self.session()
+
+        self.assertEqual(self.read_env_file(), f"""export LOTER_DATA='{self.data}{os.sep}it'"'"'s $HOME'\n""")
+
+    @unittest.skipIf(shutil.which("bash") is None, "bash is not installed")
+    def test_prose_check_in_the_session_follows_the_user_file(self):
+        self.use_data_folder("it's a $HOME folder")
+        self.write_json(os.path.join(self.data_folder, "knobs.json"), {"dashes": "off"})
+        self.session()
+        env = dict(self.env, CLAUDE_PLUGIN_DATA="", PYTHONIOENCODING="utf-8")
+        draft = os.path.join(self.outside, "draft.md")
+        with open(draft, "w", encoding="utf-8") as file:
+            file.write("the scan \u2014 then\n")
+
+        for setup, findings in (("", 0), ('source "$0"; ', 1)):
+            with self.subTest(setup=setup):
+                result = subprocess.run(["bash", "-c", setup + '"$@"', self.env_file, sys.executable, PROSE_CHECK,
+                                         draft], cwd=self.outside, env=env, capture_output=True, encoding="utf-8")
+                self.assertEqual(result.stdout.count("hard: em or en dash"), findings, result.stderr)
+
+    def test_second_session_start_keeps_1_line(self):
+        self.session()
+        self.session("resume")
+        self.session("compact")
+
+        self.assertEqual(self.read_env_file().count("LOTER_DATA"), 1)
+
+    def test_lines_of_other_hooks_stay(self):
+        for text in ("export NODE_ENV=production\n", "export NODE_ENV=production"):
+            with self.subTest(text=text):
+                self.write_env_file(text)
+                self.session()
+
+                self.assertEqual(self.read_env_file(),
+                                 f"export NODE_ENV=production\nexport LOTER_DATA='{self.data}'\n")
+
+    def test_nothing_is_written_without_an_env_file_or_a_data_folder(self):
+        for name in ("CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_DATA"):
+            with self.subTest(missing=name), tempfile.TemporaryDirectory() as home:
+                # `os.homedir()` reads HOME, or USERPROFILE on Windows
+                self.env = dict(self.env, HOME=home, USERPROFILE=home, LOTER_DATA=self.data,
+                                CLAUDE_ENV_FILE=self.env_file, CLAUDE_PLUGIN_DATA=self.data)
+                del self.env[name]
+                self.session()
+
+                self.assertEqual(os.listdir(self.outside), [])
+
+    def test_unwritable_env_file_keeps_the_session_start(self):
+        self.env["CLAUDE_ENV_FILE"] = self.outside
+
+        self.assertIn("knobs: terse full, gated", self.session())
+
+    def test_scripts_read_the_exported_folder_after_the_plugin_folder(self):
+        self.write_json(self.user_file(), {"docs": "on"})
+        with open(os.path.join(self.data, "slips.jsonl"), "w", encoding="utf-8") as file:
+            file.write('{"time": "2020-01-01T00:00:00Z", "rule": "dash"}\n')
+
+        for args, plugin, exported, found in (([], "", self.data, True), ([], self.outside, self.data, False),
+                                              (["--data", self.outside], "", self.data, False)):
+            with self.subTest(args=args, plugin=plugin):
+                self.env.update(CLAUDE_PLUGIN_DATA=plugin, LOTER_DATA=exported)
+                slips = subprocess.run([NODE, STATUS, *args, "--days", "36500"], env=self.env, capture_output=True,
+                                       encoding="utf-8", check=True).stdout
+
+                self.assertEqual("docs on" in self.show(*args), found)
+                self.assertEqual("slips in 36500 days: 1" in slips, found)
+
+    def test_show_and_set_warn_when_the_data_folder_is_not_known(self):
+        self.env.update(CLAUDE_PLUGIN_DATA="", LOTER_DATA="", HOME=self.outside, USERPROFILE=self.outside)
+        for args in (["show"], ["set", "dashes", "off", "--user"]):
+            with self.subTest(args=args):
+                result = self.run_script(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(os.path.join(self.outside, ".claude"), result.stderr)
+                self.assertIn("--data", result.stderr)
+
+                self.assertEqual(self.run_script("--data", self.data, *args).stderr, "")
 
 
 def table_rows(path, heading):

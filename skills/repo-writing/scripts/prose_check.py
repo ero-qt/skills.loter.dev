@@ -15,7 +15,7 @@ A NUL byte is always a hard finding. The rules for dashes, curly quotes, trailer
 sign-offs (hard) and for British spelling (check) only run when the user picked them
 with a knob, and their findings end with that knob. The knobs come from
 `work-loop/knobs.json` in the git folder of the current repo, then from `knobs.json` in
-the folder of the CLAUDE_PLUGIN_DATA environment variable.
+the folder of the CLAUDE_PLUGIN_DATA environment variable, or of LOTER_DATA without it.
 
 Then Vale runs the rules in `../vale` on the same lines when it's on PATH or at the
 path in the VALE environment variable. Its alerts print as `check` findings named
@@ -56,6 +56,18 @@ PICKED = {
     "curly quote": ("curly-quotes", "off", "on"),
     "British spelling": ("spelling", "american", "british"),
 }
+
+
+def spelling_pattern(stems, ending, shared):
+    """Matches the words of 1 spelling, without the words that match `shared` and without identifiers."""
+    return re.compile(rf"\b({stems})[^\W_]*\b|\b(?!{shared})[^\W_]+{ending}(e|ed|es|ing|ation)\b", re.I)
+
+
+BRITISH_STEMS = "favour|colour|behaviour|honour|neighbour|centre"
+BRITISH = spelling_pattern(BRITISH_STEMS, "is", r"\w*wise\b")
+# "filesize" and "resize" are the same in both spellings, "emphasize" and "synthesize" aren't.
+AMERICAN = spelling_pattern(BRITISH_STEMS.replace("our", "or").replace("tre", "ter"), "iz",
+                            r"\w*(?<!pha|nta|sta|the)siz|priz|seiz|maiz")
 
 CHECK = [
     ("'name' as a verb", re.compile(r"\b(names|named|naming)\b|\bname (the|a|an|its|one|each|every|both|them|it)\b", re.I)),
@@ -124,8 +136,7 @@ CHECK = [
     ("semicolon in prose", re.compile(r"\w; [A-Za-z]")),
     ("spelled-out number", re.compile(
         r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred)\b", re.I)),
-    ("British spelling", re.compile(
-        r"\b(favour|colour|behaviour|honour|neighbour|centre)\w*\b|\b\w+(is(e|ed|es|ing)|isation)\b", re.I)),
+    ("British spelling", BRITISH),
     # Skips greetings like "Hey!" and "Thanks!", which the user writes on purpose.
     ("exclamation mark", re.compile(r"\w(?<!\bhey)(?<!\bhi)(?<!\bthanks)(?<!\bthank you)!(\s|$)", re.I)),
     ("spaced hyphen used as a dash", re.compile(r"\w - \w")),
@@ -145,15 +156,14 @@ MARKDOWN = [
 
 TABLE_CELL_WORDS = 25
 
-# British words that only look like -ise forms.
-NOT_BRITISH = {"raise", "raised", "raises", "raising", "praise", "praised", "praises", "noise", "noises", "promise",
-               "promised", "promising", "surprising", "surprises", "exercising", "cruise", "bruise", "demise",
-               "promises", "precise", "otherwise", "likewise", "wise", "rise", "rises", "rising", "arise",
-               "arises", "arising", "concise", "exercise", "exercised", "exercises", "advise", "advised",
-               "revise", "revised", "revising", "comprise", "comprises", "surprise", "surprised", "enterprise",
-               "expertise", "franchise", "televise", "premise", "premises", "paradise", "devise", "devised",
-               "supervise", "improvise", "compromise", "disguise", "chastise", "despise", "excise", "incise",
-               "poise", "turquoise", "tortoise", "porpoise", "treatise", "merchandise", "anise"}
+# Words with -ise in both spellings, without "un" and in their base form.
+NOT_BRITISH = {"advertise", "advise", "anise", "appraise", "apprise", "arise", "braise", "bruise", "chastise",
+               "circumcise", "comprise", "compromise", "concise", "crises", "cruise", "demise", "denoise", "despise",
+               "devise", "disguise", "enterprise", "excise", "exercise", "expertise", "franchise", "guise",
+               "imprecise", "improvisation", "improvise", "incise", "liaise", "malaise", "mayonnaise", "merchandise",
+               "moonrise", "mortise", "noise", "paradise", "poise", "porpoise", "praise", "precise", "premise",
+               "promise", "raise", "reappraise", "reprise", "revise", "rise", "sunrise", "supervise", "surmise",
+               "surprise", "televise", "tortoise", "treatise", "turquoise", "uprise", "valise"}
 
 # Files that quote bad examples on purpose. They only get the hard rules, since every other rule
 # would flag the examples.
@@ -208,8 +218,9 @@ def read_knob_files():
     except OSError:
         # Without git only the user's file counts.
         pass
-    if os.environ.get("CLAUDE_PLUGIN_DATA"):
-        folders.append(os.environ["CLAUDE_PLUGIN_DATA"])
+    data_folder = os.environ.get("CLAUDE_PLUGIN_DATA") or os.environ.get("LOTER_DATA")
+    if data_folder:
+        folders.append(data_folder)
 
     files = []
     for folder in folders:
@@ -247,6 +258,12 @@ def strip_code(line):
     return re.sub(r"https?://\S+", "", line)
 
 
+def is_british(word):
+    """Returns whether a match of the British pattern isn't a word like "raised", which both spellings share."""
+    base = re.sub(r"is(ed|es|ing)$", "ise", word.lower().removeprefix("un"))
+    return not {word.lower(), base} & NOT_BRITISH
+
+
 def check_line(where, number, text, markdown, findings, comment=False, staged=False):
     prose = strip_code(text)
     for rule, pattern in HARD:
@@ -264,7 +281,7 @@ def check_line(where, number, text, markdown, findings, comment=False, staged=Fa
     for rule, pattern in CHECK + (COMMENT_ONLY if comment else []):
         matches = [match.group(0).lower() for match in pattern.finditer(prose)]
         if rule == "British spelling":
-            matches = [word for word in matches if word not in NOT_BRITISH]
+            matches = [word for word in matches if is_british(word)]
         if matches:
             findings.append((where, number, "check", rule, text.strip()))
 

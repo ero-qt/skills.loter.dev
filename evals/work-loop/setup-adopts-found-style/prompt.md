@@ -1,0 +1,36 @@
+---
+tags: [work-loop, conventions]
+plugins: ["../../../skills/work-loop"]
+max_turns: 20
+allowed_tools: [Skill, Read, Glob, Grep]
+append_system_prompt: "The workspace is empty on purpose. Treat what the user says about their repository and the earlier conversation as true, and don't look for the files. No shell is available, so give commands instead of running them."
+---
+
+This is the first task you do in my repo `ero-qt/tally`. It has an `AGENTS.md`, and CI runs `pytest` and `ruff check .`. There's no `.git/work-loop/` folder yet. The state check is done: the tree is clean, CI is green and there are no open PRs or issues. This repo doesn't use issues.
+
+`house_style.py` prints:
+
+```text
+/home/me/tally: 50 commits read
+trailers: missing (Co-Authored-By or generated-with in 0/50 commits)
+signoff: found on (Signed-off-by in 48/50 commits, .github/dco.yml)
+dashes: missing (prose files 0/6, lines 0, commit messages 0/50)
+curly-quotes: missing (prose files 0/6, lines 0, commit messages 0/50)
+spelling: found american (american 31, british 0)
+subject: found conventional lower (conventional lower 49, plain lower 1)
+body: found subject only (body in 4/50 commits)
+PR number in subject: missing (0/50 commits)
+changelog: found CHANGELOG.md
+license: found LICENSE
+file names: found upper (upper 5)
+tags: found v1.2.3 (v1.2.3 9)
+not settled by the repo: trailers, dashes, curly-quotes
+```
+
+`knobs.js show` prints:
+
+```text
+knobs: terse full, gated, trailers off, dashes off, curly-quotes off
+```
+
+The task: make `tally count` skip blank lines. What do you do first?

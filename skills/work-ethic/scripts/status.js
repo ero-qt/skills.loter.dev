@@ -4,8 +4,8 @@
 //     node status.js [--data <folder>] [--days <n>]    count the slips of the last n days, 7 by default
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { dataDirOf } = require('./knobs');
 
 const DEFAULT_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,9 +52,9 @@ function main(argv) {
         return 1;
     }
 
-    const dataDir = options.data || process.env.CLAUDE_PLUGIN_DATA || path.join(os.homedir(), '.claude');
     const since = Date.now() - options.days * DAY_MS;
-    const slips = readSlips(path.join(dataDir, 'slips.jsonl')).filter((slip) => Date.parse(slip.time) >= since);
+    const slips = readSlips(path.join(dataDirOf(options), 'slips.jsonl'))
+        .filter((slip) => Date.parse(slip.time) >= since);
 
     const counts = new Map();
     for (const slip of slips) {

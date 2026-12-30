@@ -10,9 +10,8 @@
 
 const { spawnSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { readKnobs } = require('../../work-ethic/scripts/knobs');
+const { dataDirOf, readKnobs } = require('../../work-ethic/scripts/knobs');
 const { currentRecords, ledgerPath } = require('./ledger');
 
 const CHECKED_TOOLS = ['Bash', 'PowerShell'];
@@ -42,7 +41,7 @@ const TEST = /(^|\/)(tests?|__tests__|specs?)\/|(^|\/)[^/]+\.Tests?\/|(^|\/)(tes
 const CI = /^\.github\/|^\.circleci\/|^\.gitlab-ci\.ya?ml$|^azure-pipelines\.ya?ml$/i;
 const NO_DOCS = /(^|\/)(\.[^/]+|[^/]*[.-]lock(\.json|\.ya?ml)?|go\.sum|(licen[cs]e|copying)(\.[^/]*)?)$/i;
 
-const dataDir = process.env.CLAUDE_PLUGIN_DATA || path.join(os.homedir(), '.claude');
+const dataDir = dataDirOf();
 
 function git(cwd, ...args) {
     const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 30000 });
