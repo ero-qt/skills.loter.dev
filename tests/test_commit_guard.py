@@ -31,6 +31,7 @@ GIT_ENV = {
 
 CO_AUTHOR = "Co-Authored-By: Someone <someone@example.com>"
 TRAILER = "Generated with [Claude Code](https://claude.com/claude-code)"
+SIGN_OFF = "Signed-off-by: Someone <someone@example.com>"
 DASH = "—"
 
 
@@ -108,24 +109,44 @@ class CommitGuard(unittest.TestCase):
 
     # Commands that don't commit are never checked.
     def test_other_commands_pass(self):
+        self.set_knobs(dashes="off")
         self.stage("notes.md", f"A {DASH} B\n")
 
         for command in ["git status", "git log --grep commit", "echo git commit", "npm test"]:
             with self.subTest(command=command):
                 self.assertIsNone(self.guard(command))
 
-    def test_trailer_in_the_message_is_denied(self):
+    def test_trailer_lines_are_denied_at_trailers_off(self):
+        self.set_knobs(trailers="off")
         self.stage("parser.py", "x = 1\n")
 
-        self.assert_denied(self.guard(f'git commit -m "Add parser" -m "{TRAILER}"'), "trailer")
+        for line, name in [(CO_AUTHOR, "Co-Authored-By"), (TRAILER, "generated-with"),
+                           ("\U0001F916 made by a tool", "generated-with")]:
+            with self.subTest(line=line):
+                output = self.guard(f'git commit -m "Add parser" -m "{line}"')
+                self.assert_denied(output, "trailer", name, "`trailers off`")
+                self.assertNotIn("signoff", output["permissionDecisionReason"])
+
+    def test_trailer_lines_pass_without_trailers_off(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for knobs in [{}, {"trailers": "on"}, {"signoff": "off"}]:
+            self.set_knobs(**knobs)
+            for line in [CO_AUTHOR, TRAILER, "\U0001F916 made by a tool"]:
+                for command in [f'git commit -m "Add parser" -m "{line}"',
+                                f"git commit -F - <<'EOF'\nAdd parser\n\n{line}\nEOF"]:
+                    with self.subTest(knobs=knobs, command=command):
+                        self.assertIsNone(self.guard(command))
 
     def test_trailer_in_a_heredoc_message_is_denied(self):
+        self.set_knobs(trailers="off")
         self.stage("parser.py", "x = 1\n")
         command = f"git commit -F - <<'EOF'\nAdd parser\n\n{TRAILER}\nEOF"
 
         self.assert_denied(self.guard(command), "trailer")
 
     def test_trailer_in_a_message_file_is_denied(self):
+        self.set_knobs(trailers="off")
         self.stage("parser.py", "x = 1\n")
         message = os.path.join(self.data, "message.txt")
         with open(message, "w", encoding="utf-8") as file:
@@ -135,6 +156,7 @@ class CommitGuard(unittest.TestCase):
 
     # Only a trailer line of the message counts, not other commands or a subject that talks about trailers.
     def test_trailer_words_outside_a_trailer_line_pass(self):
+        self.set_knobs(trailers="off", signoff="off")
         self.stage("parser.py", "x = 1\n")
 
         for command in ['git commit -m "Add parser" && gh pr create --body "Generated with [Claude Code](x)"',
@@ -142,63 +164,146 @@ class CommitGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(self.guard(command))
 
-    # A co-author line goes through, because the trailers knob is on by default.
-    def test_co_author_line_passes_by_default(self):
+    def test_blocked_line_is_reported_once(self):
+        self.set_knobs(trailers="off", signoff="off")
         self.stage("parser.py", "x = 1\n")
 
-        for command in [f'git commit -m "Add parser" -m "{CO_AUTHOR}"',
-                        f"git commit -F - <<'EOF'\nAdd parser\n\n{CO_AUTHOR}\nEOF"]:
+        for count, line in enumerate([TRAILER, SIGN_OFF], 1):
+            with self.subTest(line=line):
+                self.guard(f'git commit -m "Add parser" -m "{line}"')
+                self.assertEqual([slip["rule"] for slip in self.slips()], ["trailer"] * count)
+
+    # `--signoff` adds a Signed-off-by line to the message.
+    def signoff_commands(self):
+        return ['git commit -s -m "Add parser"', 'git commit --signoff -m "Add parser"', 'git commit -sm "Add parser"',
+                f'git commit -m "Add parser" -m "{SIGN_OFF}"']
+
+    # A repo with a DCO needs the Signed-off-by line on every commit.
+    def test_signoff_passes_without_a_saved_choice(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for command in self.signoff_commands():
             with self.subTest(command=command):
                 self.assertIsNone(self.guard(command))
 
-    def test_co_author_line_is_denied_with_trailers_off(self):
-        self.set_knobs(trailers="off")
+    def test_signoff_passes_at_signoff_on_and_at_trailers_off(self):
         self.stage("parser.py", "x = 1\n")
 
-        self.assert_denied(self.guard(f'git commit -m "Add parser" -m "{CO_AUTHOR}"'), "trailer", "Co-Authored-By")
+        for knobs in [{"signoff": "on"}, {"trailers": "off"}]:
+            self.set_knobs(**knobs)
+            for command in self.signoff_commands():
+                with self.subTest(knobs=knobs, command=command):
+                    self.assertIsNone(self.guard(command))
 
-    # The deny text only lists the lines that the knob still blocks.
-    def test_generated_with_and_robot_lines_are_denied_with_trailers_on(self):
+    def test_signoff_is_denied_at_signoff_off(self):
+        self.set_knobs(signoff="off")
         self.stage("parser.py", "x = 1\n")
 
-        for line in [TRAILER, "\U0001F916 made by a tool"]:
-            with self.subTest(line=line):
-                output = self.guard(f'git commit -m "Add parser" -m "{CO_AUTHOR}" -m "{line}"')
-                self.assert_denied(output, "trailer", "Signed-off-by")
-                self.assertNotIn("Co-Authored-By", output["permissionDecisionReason"])
-
-    def test_trailer_is_reported_once(self):
-        self.stage("parser.py", "x = 1\n")
-
-        self.guard(f'git commit -m "Add parser" -m "{TRAILER}"')
-
-        self.assertEqual([slip["rule"] for slip in self.slips()], ["trailer"])
-
-    # `--signoff` adds a Signed-off-by line to the message.
-    def test_signoff_is_denied(self):
-        self.stage("parser.py", "x = 1\n")
-
-        for command in ['git commit -s -m "Add parser"', 'git commit --signoff -m "Add parser"',
-                        'git commit -sm "Add parser"']:
+        for command in self.signoff_commands():
             with self.subTest(command=command):
-                self.assert_denied(self.guard(command), "trailer")
+                output = self.guard(f'{command} -m "{CO_AUTHOR}"')
+                self.assert_denied(output, "trailer", "Signed-off-by", "`signoff off`")
+                self.assertNotIn("trailers off", output["permissionDecisionReason"])
 
-    def test_signoff_with_a_co_author_line_is_denied(self):
+    # The guard runs before the command writes the message file, so it reads the command instead.
+    def test_message_that_cannot_be_read_follows_the_knobs(self):
         self.stage("parser.py", "x = 1\n")
 
-        for command in [f'git commit -s -m "Add parser" -m "{CO_AUTHOR}"',
-                        f'git commit -m "Add parser" -m "{CO_AUTHOR}" -m "Signed-off-by: Someone <someone@example.com>"']:
+        for line, knob in [(CO_AUTHOR, "trailers"), (TRAILER, "trailers"), (SIGN_OFF, "signoff")]:
+            command = f"cat > new.txt <<'EOF'\nAdd parser\n\n{line}\nEOF\ngit commit -F new.txt"
+            other = "signoff" if knob == "trailers" else "trailers"
+            for knobs in [{}, {knob: "on", other: "off"}]:
+                with self.subTest(line=line, knobs=knobs):
+                    self.set_knobs(**knobs)
+                    self.assertIsNone(self.guard(command))
+            with self.subTest(line=line, knobs="off"):
+                self.set_knobs(**{knob: "off"})
+                self.assert_denied(self.guard(command), "trailer", f"`{knob} off`")
+
+    # A lone variable shows nothing of the message, so the guard reads the whole command.
+    def test_message_in_a_variable_follows_the_knobs(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for line, knob in [(CO_AUTHOR, "trailers"), (TRAILER, "trailers"), (SIGN_OFF, "signoff")]:
+            for commit in ['git commit -m "$msg"', "git commit -m ${msg}", 'git commit -m "Add parser" -m "$msg"']:
+                command = f"msg='Add parser\n\n{line}'\n{commit}"
+                with self.subTest(line=line, commit=commit):
+                    self.set_knobs()
+                    self.assertIsNone(self.guard(command))
+                    self.set_knobs(**{knob: "off"})
+                    self.assert_denied(self.guard(command), "trailer", f"`{knob} off`")
+
+    # `git commit --trailer` takes `key: value` and `key=value` and writes both as a line of the message.
+    def test_trailer_flag_follows_the_knobs(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for flag, knob in [(f'--trailer "{CO_AUTHOR}"', "trailers"), (f'--trailer="{SIGN_OFF}"', "signoff"),
+                           ('--trailer "Co-authored-by=Someone <someone@example.com>"', "trailers"),
+                           ('--trailer "Signed-off-by=Someone <someone@example.com>"', "signoff")]:
+            command = f'git commit -m "Add parser" {flag}'
+            other = "signoff" if knob == "trailers" else "trailers"
+            with self.subTest(flag=flag):
+                self.set_knobs(**{other: "off"})
+                self.assertIsNone(self.guard(command))
+                self.set_knobs(**{knob: "off"})
+                self.assert_denied(self.guard(command), "trailer", f"`{knob} off`")
+
+        self.set_knobs(trailers="off", signoff="off")
+        self.assertIsNone(self.guard('git commit -m "Add parser" --trailer "Fixes: 12"'))
+
+    # Bash turns the `\n` of `$'...'` and `printf` into a line break, but the guard sees both characters.
+    def test_trailer_after_an_escaped_line_break_is_denied(self):
+        self.set_knobs(trailers="off", signoff="off")
+        self.stage("parser.py", "x = 1\n")
+
+        for line, knob in [(CO_AUTHOR, "trailers"), (SIGN_OFF, "signoff")]:
+            for command in [f"git commit -m $'Add parser\\n\\n{line}'",
+                            f"printf 'Add parser\\n\\n{line}\\n' > new.txt && git commit -F new.txt"]:
+                with self.subTest(command=command):
+                    self.assert_denied(self.guard(command), "trailer", f"`{knob} off`")
+
+    def test_every_blocked_line_is_listed_with_its_knob(self):
+        self.set_knobs(trailers="off", signoff="off")
+        self.stage("parser.py", "x = 1\n")
+
+        output = self.guard(f'git commit -s -m "Add parser\r\n\r\n{CO_AUTHOR}\r\n{SIGN_OFF}\r\n{TRAILER}"')
+
+        self.assert_denied(output, "Co-Authored-By", "generated-with", "Signed-off-by")
+        reason = output["permissionDecisionReason"]
+        self.assertEqual((reason.count("`trailers off`"), reason.count("`signoff off`")), (2, 1))
+        self.assertEqual([slip["rule"] for slip in self.slips()], ["trailer"] * 3)
+
+    # Other findings still count when a sign-off passes.
+    def test_dash_next_to_a_signoff_is_denied(self):
+        self.set_knobs(dashes="off")
+        self.stage("parser.py", "x = 1\n")
+
+        output = self.guard(f'git commit -s -m "Add parser {DASH} now" -m "{SIGN_OFF}"')
+
+        self.assert_denied(output, "prose check")
+        self.assertNotIn("Signed-off-by", output["permissionDecisionReason"])
+
+    def test_repo_signoff_wins_over_the_user_signoff(self):
+        with open(os.path.join(self.data, "knobs.json"), "w", encoding="utf-8") as file:
+            json.dump({"signoff": "off", "trailers": "off"}, file)
+        self.set_knobs(signoff="on")
+        self.stage("parser.py", "x = 1\n")
+
+        for command in self.signoff_commands():
             with self.subTest(command=command):
-                self.assert_denied(self.guard(command), "trailer")
+                self.assertIsNone(self.guard(command))
+        self.assert_denied(self.guard(f'git commit -m "Add parser" -m "{CO_AUTHOR}"'), "`trailers off`")
 
     # A hard finding of the prose check in the staged lines denies the commit.
     def test_hard_prose_finding_in_staged_lines_is_denied(self):
+        self.set_knobs(dashes="off")
         self.stage("notes.md", f"The parser stops {DASH} it reads 1 line.\n")
 
         self.assert_denied(self.guard(), "prose check", "notes.md")
 
     # Text that belongs to someone else, like a license or a house style with dashes, can stay with a ledger reason.
     def test_ledger_reason_keeps_staged_prose(self):
+        self.set_knobs(dashes="off")
         self.stage("LICENSE.txt", "Copyright 2019–2024 “The Authors”\n")
 
         self.assert_denied(self.guard(), "prose check", 'add prose "keep:')
@@ -212,6 +317,7 @@ class CommitGuard(unittest.TestCase):
 
     # The reason keeps text in staged files only. The commit message is always new text.
     def test_ledger_reason_doesnt_keep_the_message(self):
+        self.set_knobs(dashes="off")
         self.stage("parser.py", "x = 1\n")
         self.ledger("prose", "keep: license text")
 
@@ -223,13 +329,60 @@ class CommitGuard(unittest.TestCase):
 
         self.assertIsNone(self.guard())
 
-    def test_dash_in_the_subject_is_denied(self):
+    def test_dash_in_the_subject_is_denied_at_dashes_off(self):
+        self.stage("parser.py", "x = 1\n")
+        command = f'git commit -m "Add parser {DASH} with tests"'
+
+        self.assertIsNone(self.guard(command))
+        self.set_knobs(dashes="off")
+        self.assert_denied(self.guard(command), "prose check", "message", "`dashes off`")
+
+    # The prose check that the guard starts reads the user's file from the plugin data folder.
+    def test_dash_is_denied_at_dashes_off_in_the_user_file(self):
+        with open(os.path.join(self.data, "knobs.json"), "w", encoding="utf-8") as file:
+            json.dump({"dashes": "off"}, file)
+        self.stage("notes.md", f"The parser stops {DASH} it reads 1 line.\n")
+
+        self.assert_denied(self.guard(), "prose check", "notes.md")
+
+    def test_prose_check_reads_the_same_user_file_without_a_plugin_data_folder(self):
+        folder = os.path.join(self.data, ".claude")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "knobs.json"), "w", encoding="utf-8") as file:
+            json.dump({"dashes": "off"}, file)
+        del self.env["CLAUDE_PLUGIN_DATA"]
+        # `os.homedir()` reads HOME, or USERPROFILE on Windows
+        self.env.update(HOME=self.data, USERPROFILE=self.data)
+        self.stage("notes.md", f"The parser stops {DASH} it reads 1 line.\n")
+
+        self.assert_denied(self.guard(), "prose check", "notes.md", "`dashes off`")
+
+    # The guard only leaves out the trailer rules for the message, so staged files and other rules still count.
+    def test_blocked_line_in_a_staged_file_is_denied(self):
+        self.stage("notes.md", f"{SIGN_OFF}\n")
+
+        self.assertIsNone(self.guard())
+        self.set_knobs(signoff="off")
+        self.assert_denied(self.guard(), "notes.md:1: hard: sign-off", "`signoff off`")
+
+    def test_dash_inside_a_blocked_trailer_line_is_reported_too(self):
+        self.set_knobs(trailers="off", dashes="off")
         self.stage("parser.py", "x = 1\n")
 
-        self.assert_denied(self.guard(f'git commit -m "Add parser {DASH} with tests"'), "prose check", "message")
+        output = self.guard(f'git commit -m "Add parser" -m "Co-Authored-By: A {DASH} B <a@example.com>"')
+
+        self.assert_denied(output, "`trailers off`", "`dashes off`")
+        self.assertEqual([slip["rule"] for slip in self.slips()], ["trailer", "prose check"])
+
+    def test_british_spelling_never_stops_a_commit(self):
+        self.set_knobs(spelling="american")
+        self.stage("notes.md", "The parser initialises the colour table.\n")
+
+        self.assertIsNone(self.guard('git commit -m "Initialise the colour table"'))
 
     # Short flags can come together, like `-qm` or `-vm`.
     def test_dash_in_a_message_after_joined_flags_is_denied(self):
+        self.set_knobs(dashes="off")
         self.stage("parser.py", "x = 1\n")
 
         self.assert_denied(self.guard(f'git commit -qm "Add parser {DASH} with tests"'), "prose check", "message")
@@ -476,6 +629,7 @@ class CommitGuard(unittest.TestCase):
 
     # A PowerShell here-string ends only at `'@` on its own line, so an apostrophe inside doesn't end it.
     def test_powershell_here_string_message_is_checked(self):
+        self.set_knobs(dashes="off", trailers="off")
         self.stage("parser.py", "x = 1\n")
 
         dash = self.guard(f"git commit -m @'\nAdd parser that doesn't stop {DASH} now\n'@", tool="PowerShell")
@@ -486,8 +640,21 @@ class CommitGuard(unittest.TestCase):
         self.assert_denied(trailer, "trailer")
         self.assertIsNone(clean)
 
+    def test_powershell_trailer_after_an_escaped_line_break_is_denied(self):
+        self.set_knobs(trailers="off", signoff="off")
+        self.stage("parser.py", "x = 1\n")
+
+        for line, knob in [(CO_AUTHOR, "trailers"), (SIGN_OFF, "signoff")]:
+            for command in [f'git commit -m "Add parser`n`n{line}"',
+                            f'git commit -m "Add parser`r`n`r`n{line}"',
+                            f'git commit -m @"\nAdd parser`n`n{line}\n"@',
+                            f'$message = "Add parser`n`n{line}"; git commit -m $message']:
+                with self.subTest(command=command):
+                    self.assert_denied(self.guard(command, tool="PowerShell"), "trailer", f"`{knob} off`")
+
     # PowerShell doubles a quote to escape it and keeps backslashes as they are.
     def test_powershell_quotes_and_paths(self):
+        self.set_knobs(dashes="off")
         self.stage(".env", "TOKEN=1\n")
         elsewhere = self.data
 
@@ -497,6 +664,7 @@ class CommitGuard(unittest.TestCase):
 
     # Claude Code writes Bash commit messages as a heredoc inside `$(cat ...)`.
     def test_cat_heredoc_message_is_checked(self):
+        self.set_knobs(dashes="off", trailers="off")
         self.stage("parser.py", "x = 1\n")
         form = "git commit -m \"$(cat <<'EOF'\n{}\nEOF\n)\""
 
@@ -506,6 +674,7 @@ class CommitGuard(unittest.TestCase):
 
     # A heredoc that writes a file isn't a command, also without a space before `<<`.
     def test_heredoc_body_is_not_a_command(self):
+        self.set_knobs(dashes="off")
         self.stage("parser.py", "x = 1\n")
 
         for start in ["cat <<'EOF' > run.sh", "cat<<'EOF' > run.sh"]:
@@ -525,6 +694,7 @@ class CommitGuard(unittest.TestCase):
 
     # Without the prose check script the other checks still run.
     def test_missing_prose_check_skips_only_the_prose_check(self):
+        self.set_knobs(dashes="off")
         skills = os.path.dirname(os.path.dirname(SCRIPTS))
         copy = os.path.join(self.data, "skills", "work-loop", "scripts")
         for skill, name in [("work-loop", "commit-guard.js"), ("work-loop", "ledger.js"), ("work-ethic", "knobs.js"),
@@ -545,6 +715,7 @@ class CommitGuard(unittest.TestCase):
 
     # Without Python on the path the other checks still run.
     def test_missing_python_skips_only_the_prose_check(self):
+        self.set_knobs(dashes="off")
         folders = {os.path.dirname(shutil.which(name)) for name in ["node", "git"]}
         if any(shutil.which(name, path=os.pathsep.join(folders)) for name in ["python", "python3"]):
             self.skipTest("python sits next to node or git")

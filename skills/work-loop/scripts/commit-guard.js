@@ -1,6 +1,6 @@
 // Runs on PreToolUse before Bash or PowerShell runs a `git commit` and denies the commit when:
 // - the same command stages files, since the checks read the index before the command runs,
-// - the message has a trailer that the trailers knob blocks,
+// - the message has a line that `trailers off` or `signoff off` blocks,
 // - the prose check finds a hard rule broken in the staged lines or the message,
 // - a staged path is one that must never be staged,
 // - at docs on, source changed without a doc change and the ledger doesn't have a reason for that.
@@ -22,22 +22,19 @@ const COMMIT_VALUE_FLAGS = ['author', 'cleanup', 'date', 'file', 'fixup', 'messa
 const GIT_VALUE_OPTIONS = ['-c', '--config-env', '--git-dir', '--namespace'];
 const NEVER_STAGE = ['.env', '.claude/settings.local.json'];
 const LEDGER_SCRIPT = path.join(__dirname, 'ledger.js');
+const POWERSHELL_LINE_BREAKS = { n: '\n', r: '\r' };
 const PREFIX_WORDS = ['!', '{', 'command', 'do', 'elif', 'else', 'exec', 'if', 'nohup', 'then', 'time', 'until',
     'while'];
 const PROSE_CHECK = path.join(__dirname, '..', '..', 'repo-writing', 'scripts', 'prose_check.py');
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 const STAGING_SUBCOMMANDS = ['add', 'mv', 'rm', 'stage'];
-// The trailers knob picks the lines a commit message can't have.
-const TRAILERS = {
-    on: {
-        pattern: /^\s*signed-off-by:|generated with \[?claude|\u{1F916}/imu,
-        lines: 'a Signed-off-by or generated-with line',
-    },
-    off: {
-        pattern: /^\s*(co-authored-by|signed-off-by):|generated with \[?claude|\u{1F916}/imu,
-        lines: 'a Co-Authored-By, Signed-off-by or generated-with line',
-    },
-};
+// The lines a commit message can't have when their knob is off. A line can also start after an escaped line break
+// that the parser leaves as it is: the `\n` of `$'...'` or `printf`, or a backtick and `n` in PowerShell.
+const TRAILERS = [
+    { knob: 'trailers', line: 'a Co-Authored-By line', pattern: /(^|[\\`]n)\s*co-authored-by:/im },
+    { knob: 'trailers', line: 'a generated-with line', pattern: /generated with \[?claude|\u{1F916}/iu },
+    { knob: 'signoff', line: 'a Signed-off-by line', pattern: /(^|[\\`]n)\s*signed-off-by:/im },
+];
 
 const CHANGELOG = /^(changelog|changes|history)(\.(md|markdown|rst|txt))?$/i;
 const DOC = /\.(md|markdown|rst|adoc)$|^docs?\//i;
@@ -65,6 +62,9 @@ function parseCommands(text, powershell) {
     const current = () => commands[commands.length - 1];
     const append = (value) => {
         word = (word || '') + value;
+    };
+    const appendEscaped = (char) => {
+        append((powershell && POWERSHELL_LINE_BREAKS[char]) || char);
     };
     const endWord = () => {
         if (word !== null) {
@@ -157,7 +157,7 @@ function parseCommands(text, powershell) {
                 } else if (text[i] === '"') {
                     break;
                 } else if (text[i] === escape && i + 1 < text.length && (powershell || '"\\$`'.includes(text[i + 1]))) {
-                    append(text[i + 1]);
+                    appendEscaped(text[i + 1]);
                     i += 2;
                 } else {
                     append(text[i++]);
@@ -167,7 +167,7 @@ function parseCommands(text, powershell) {
             i++;
         } else if (char === escape && i + 1 < text.length) {
             if (text[i + 1] !== '\n') {
-                append(text[i + 1]);
+                appendEscaped(text[i + 1]);
             }
             i += 2;
         } else {
@@ -249,10 +249,12 @@ function findCommit(text, powershell, cwd) {
 }
 
 // Reads the message of `git commit` from -m, --message, -F and --file. Also lists the flags and paths
-// that stage files and notes --signoff. Short flags can come joined, like -qm. `-F -` reads the heredoc.
+// that stage files and notes --signoff and the lines that --trailer adds. Short flags can come joined,
+// like -qm. `-F -` reads the heredoc.
 function readCommitArgs(args, heredocs, dir) {
     const parts = [];
     const staging = [];
+    const trailerLines = [];
     let hasMessage = false;
     let signoff = false;
     const readFile = (name) => {
@@ -274,6 +276,9 @@ function readCommitArgs(args, heredocs, dir) {
         } else if (flag === 'F' || flag === 'file') {
             hasMessage = true;
             readFile(value);
+        } else if (flag === 'trailer') {
+            // git takes `key=value` too and writes it as `key: value`
+            trailerLines.push(value.replace(/^([\w-]+)\s*=/, '$1:'));
         }
     };
 
@@ -313,7 +318,7 @@ function readCommitArgs(args, heredocs, dir) {
         }
     }
 
-    return { message: parts.join('\n\n'), hasMessage, signoff, staging };
+    return { message: parts.join('\n\n'), hasMessage, signoff, staging, trailerLines };
 }
 
 function globToRegex(glob) {
@@ -359,7 +364,7 @@ function proseCheck(dir, args, where) {
         return [];
     }
 
-    const env = { ...process.env, PYTHONIOENCODING: 'utf-8' };
+    const env = { ...process.env, CLAUDE_PLUGIN_DATA: dataDir, PYTHONIOENCODING: 'utf-8' };
     const result = spawnSync(PYTHON, [PROSE_CHECK, ...args], { cwd: dir, encoding: 'utf8', env, timeout: 30000 });
     if (result.error || typeof result.stdout !== 'string') {
         return [];
@@ -408,11 +413,14 @@ function check(event) {
     }
 
     const knobs = readKnobs({ dataDir, cwd: dir });
-    const trailers = TRAILERS[knobs.trailers];
-    // The whole command only counts when the message flag has a value the parser can't read, like `-m $msg`.
-    const unread = commit.hasMessage && !message.trim();
-    if (commit.signoff || trailers.pattern.test(message) || (unread && trailers.pattern.test(command))) {
-        findings.push(hard('trailer', `the commit message has ${trailers.lines}`));
+    // The whole command only counts when the parser can't read the message, like `-m $msg` or a file that the same
+    // command writes.
+    const unread = commit.hasMessage && (!message.trim() || /^\$(\w+|\{\w+\})$/m.test(message));
+    const checked = [unread ? command : message, ...commit.trailerLines].join('\n');
+    for (const { knob, line, pattern } of TRAILERS.filter((trailer) => knobs[trailer.knob] === 'off')) {
+        if (pattern.test(checked) || (knob === 'signoff' && commit.signoff)) {
+            findings.push(hard('trailer', `the commit message has ${line}, which \`${knob} off\` blocks`));
+        }
     }
 
     // A ledger reason keeps someone else's text in staged files, like a license. The message is always new text.
@@ -424,9 +432,10 @@ function check(event) {
         findings.push({ rule: 'prose check', kind: keep ? 'soft' : 'hard', detail: line, hint });
     }
 
-    // The trailer check above covers the trailer lines of the message, so the trailer rule of the prose check is left out.
+    // The check above already reports the trailer and sign-off lines of the message, so those rules of the prose check
+    // are left out.
     const messageProse = message.trim() ? proseCheck(dir, ['--text', message], 'message') : [];
-    for (const line of messageProse.filter((item) => !/: hard: trailer:/.test(item))) {
+    for (const line of messageProse.filter((item) => !/^message:\d+: hard: (trailer|sign-off):/.test(item))) {
         findings.push(hard('prose check', line));
     }
 

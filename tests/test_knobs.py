@@ -34,9 +34,16 @@ PHRASES = [
     ("worktrees parallel", "worktrees", "parallel"),
     ("cleanup auto", "cleanup", "auto"),
     ("trailers off", "trailers", "off"),
+    ("signoff off", "signoff", "off"),
+    ("dashes off", "dashes", "off"),
+    ("curly-quotes on", "curly-quotes", "on"),
+    ("spelling british", "spelling", "british"),
     ("review-model big-model low", "review-model", "big-model low"),
     ("work-model mid-model high", "work-model", "mid-model high"),
 ]
+
+STYLE_KNOBS = {"trailers": ["on", "off"], "signoff": ["on", "off"], "dashes": ["on", "off"],
+               "curly-quotes": ["on", "off"], "spelling": ["american", "british"]}
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
@@ -161,6 +168,83 @@ class Knobs(KnobsCase):
         self.write_json(self.repo_file(), {"issues": "never"})
 
         self.assertEqual(self.show(), "knobs: terse full, gated, docs off, issues never")
+
+    # Saves 1 style knob at a time, so the other 4 stay unset. A script reads the knobs as an object, so a name
+    # with an undefined value counts as a leftover too.
+    def test_style_knob_without_a_saved_value_is_left_out(self):
+        names = ("const knobs = require(process.argv[1]); const [dataDir, cwd] = process.argv.slice(2);"
+                 "console.log(JSON.stringify([knobs.readUserKnobs(dataDir), knobs.readKnobs({ dataDir, cwd })]"
+                 ".map(Object.keys)))")
+        for saved, values in STYLE_KNOBS.items():
+            with self.subTest(saved=saved):
+                self.write_json(self.user_file(), {saved: values[1]})
+                result = subprocess.run([NODE, "-e", names, SCRIPT, self.data, self.repo], capture_output=True,
+                                        encoding="utf-8", env=self.env, check=True)
+
+                for knobs in (*json.loads(result.stdout), json.loads(self.show("--json"))):
+                    self.assertEqual([name for name in STYLE_KNOBS if name in knobs], [saved])
+                self.assertEqual(self.show(), f"knobs: terse full, gated, {saved} {values[1]}")
+
+    def test_style_knob_in_the_repo_file_wins_over_the_user_file(self):
+        for name, (first, second) in STYLE_KNOBS.items():
+            with self.subTest(knob=name):
+                self.run_script("set", name, first, "--user")
+                self.run_script("set", name, second)
+
+                self.assertEqual(self.read_json(self.user_file())[name], first)
+                self.assertEqual(self.read_json(self.repo_file())[name], second)
+                self.assertIn(f"{name} {second}", self.show())
+
+    def test_set_lists_the_values_of_a_style_knob(self):
+        for name, values in STYLE_KNOBS.items():
+            with self.subTest(knob=name):
+                result = self.run_script("set", name, "maybe")
+
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stderr.strip(), f'{name} doesn\'t take "maybe". Values: {", ".join(values)}.')
+
+    # A default knob falls back to its default here. A style knob doesn't have one, so it has to drop out.
+    def test_style_knob_with_a_broken_saved_value_is_left_out(self):
+        for value in (None, False, "", " ", "maybe", "undefined", ["off"], "off off"):
+            with self.subTest(value=value):
+                self.write_json(self.repo_file(), dict.fromkeys(STYLE_KNOBS, value))
+
+                self.assertEqual(self.show(), "knobs: terse full, gated")
+                self.assertFalse(STYLE_KNOBS.keys() & json.loads(self.show("--json")).keys())
+
+    # A script compares a knob with the values of the table, so a hand-edited file has to give the same spelling.
+    def test_saved_value_in_another_case_or_with_spaces_reads_as_the_table_value(self):
+        self.write_json(self.user_file(), {"signoff": " off ", "dashes": "OFF", "spelling": "British"})
+        self.write_json(self.repo_file(), {"trailers": "OFF", "review-model": " Big-Model  low "})
+        knobs = json.loads(self.show("--json"))
+
+        self.assertEqual([knobs[name] for name in ("signoff", "dashes", "spelling", "trailers", "review-model")],
+                         ["off", "off", "british", "off", "Big-Model low"])
+        self.assertEqual(self.show(), "knobs: terse full, gated, review-model Big-Model low, trailers off, "
+                                      "signoff off, dashes off, spelling british")
+
+    def test_broken_style_value_in_the_repo_file_keeps_the_user_value(self):
+        self.write_json(self.user_file(), {"dashes": "off"})
+        self.write_json(self.repo_file(), {"dashes": None, "spelling": "off"})
+
+        self.assertEqual(self.show(), "knobs: terse full, gated, dashes off")
+
+    # `on` isn't a default, so it shows like `off` does. The line follows the table, not the order of the phrases.
+    def test_style_phrases_show_every_value_in_table_order(self):
+        self.assertEqual(self.prompt("Spelling American.\nCurly-Quotes ON\ndashes on\nsignoff on\ntrailers off"),
+                         "knobs: terse full, gated, trailers off, signoff on, dashes on, curly-quotes on, "
+                         "spelling american")
+        self.assertEqual(self.prompt("dashes on\ndashes off"),
+                         "knobs: terse full, gated, trailers off, signoff on, dashes off, curly-quotes on, "
+                         "spelling american")
+
+    def test_style_words_in_normal_text_change_nothing(self):
+        for text in ("turn dashes off", "dashes off the page", "curly quotes off", "signoff", "spelling: british",
+                     "spelling on"):
+            with self.subTest(text=text):
+                self.prompt(text)
+                self.assertEqual(self.prompt_output, "")
+        self.assertFalse(os.path.exists(self.repo_file()))
 
     def test_outside_a_repo_the_user_file_gets_the_knob(self):
         self.prompt("docs on", cwd=self.outside)
@@ -363,6 +447,13 @@ class TerseReminder(KnobsCase):
 
         self.assertEqual(self.session(), "knobs: terse off, gated")
 
+    def test_session_start_shows_a_style_knob_only_once_it_is_saved(self):
+        self.assertTrue(self.session().endswith("knobs: terse full, gated"))
+
+        self.run_script("set", "dashes", "off", "--user")
+
+        self.assertTrue(self.session().endswith("knobs: terse full, gated, dashes off"))
+
     # After a compaction the skills come back in order, then the house brief and the last ledger record.
     def test_compaction_names_the_reload_order_house_brief_and_last_record(self):
         os.makedirs(os.path.join(self.repo, ".git", "work-loop"), exist_ok=True)
@@ -437,6 +528,17 @@ class KnobTables(KnobsCase):
                 with self.subTest(phrase=phrase):
                     self.prompt(phrase)
                     self.assertEqual(json.loads(self.show("--json", "--session", "one"))[knob], value)
+
+    # The text under the table calls the knobs without a default "the last 5 knobs".
+    def test_work_ethic_table_lists_every_knob_and_ends_with_the_style_knobs(self):
+        rows = table_rows(os.path.join(SKILLS, "work-ethic", "SKILL.md"), "Knobs")
+        names = [name for row in rows for name in code_spans(row[0])]
+        listed = self.run_script("set", "colour", "blue").stderr.strip().split("Knobs: ", 1)[1].rstrip(".")
+
+        self.assertEqual(names, listed.split(", "))
+        self.assertEqual([name for name in names if name not in json.loads(self.show("--json"))], names[-5:])
+        self.assertEqual({code_spans(row[0])[0]: code_spans(row[1]) for row in rows[-5:]},
+                         {name: [f"{name} {value}" for value in values] for name, values in STYLE_KNOBS.items()})
 
     def test_defaults_match_the_work_loop_and_terse_tables(self):
         knobs = json.loads(self.show("--json"))

@@ -7,10 +7,15 @@ Usage:
     python prose_check.py < draft.md              check stdin
     python prose_check.py --explain "triad"       print why a rule flags and the fix
 
-Each finding prints as `where:line: kind: rule: excerpt`. A `hard` finding breaks a
-rule with no exceptions (dashes, trailers, curly quotes, NUL bytes) and makes the
+Each finding prints as `where:line: kind: rule: excerpt`. A `hard` finding makes the
 exit code 1. A `check` finding needs a human look, since a regex can't tell a verb
 from a noun or a real list from a comma chain.
+
+A NUL byte is always a hard finding. The rules for dashes, curly quotes, trailers and
+sign-offs (hard) and for British spelling (check) only run when the user picked them
+with a knob, and their findings end with that knob. The knobs come from
+`work-loop/knobs.json` in the git folder of the current repo, then from `knobs.json` in
+the folder of the CLAUDE_PLUGIN_DATA environment variable.
 
 Then Vale runs the rules in `../vale` on the same lines when it's on PATH or at the
 path in the VALE environment variable. Its alerts print as `check` findings named
@@ -37,9 +42,20 @@ import tempfile
 HARD = [
     ("em or en dash", re.compile(r"[—–]")),
     ("double hyphen used as a dash", re.compile(r"\w -- \w")),
-    ("trailer", re.compile(r"^\s*(co-authored-by|signed-off-by):|generated with \[?claude|\U0001F916", re.I)),
+    ("trailer", re.compile(r"^\s*co-authored-by:|generated with \[?claude|\U0001F916", re.I)),
+    ("sign-off", re.compile(r"^\s*signed-off-by:", re.I)),
     ("curly quote", re.compile(r"[“”‘’]")),
 ]
+
+# The knob of each rule that the user picks, with the value that turns the rule on and the value that turns it off.
+PICKED = {
+    "em or en dash": ("dashes", "off", "on"),
+    "double hyphen used as a dash": ("dashes", "off", "on"),
+    "trailer": ("trailers", "off", "on"),
+    "sign-off": ("signoff", "off", "on"),
+    "curly quote": ("curly-quotes", "off", "on"),
+    "British spelling": ("spelling", "american", "british"),
+}
 
 CHECK = [
     ("'name' as a verb", re.compile(r"\b(names|named|naming)\b|\bname (the|a|an|its|one|each|every|both|them|it)\b", re.I)),
@@ -181,6 +197,41 @@ COMMENTS = {
 PROSE_FILES = (".md", ".markdown", ".txt", ".rst")
 
 
+def read_knob_files():
+    """Returns the content of the repo's knobs file and of the user's, without a file that is missing or broken."""
+    folders = []
+    try:
+        git = subprocess.run(["git", "rev-parse", "--git-common-dir"], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
+        if git.returncode == 0:
+            folders.append(os.path.join(git.stdout.rstrip("\r\n"), "work-loop"))
+    except OSError:
+        # Without git only the user's file counts.
+        pass
+    if os.environ.get("CLAUDE_PLUGIN_DATA"):
+        folders.append(os.environ["CLAUDE_PLUGIN_DATA"])
+
+    files = []
+    for folder in folders:
+        try:
+            with open(os.path.join(folder, "knobs.json"), encoding="utf-8", errors="replace") as file:
+                knobs = json.load(file)
+        except (OSError, ValueError, RecursionError):
+            continue
+        if isinstance(knobs, dict):
+            files.append(knobs)
+    return files
+
+
+def is_on(rule, knob_files):
+    """Returns whether a rule runs. The first file with a value that the knob takes decides for a rule in PICKED."""
+    if rule not in PICKED:
+        return True
+    knob, on, off = PICKED[rule]
+    values = [" ".join(str(knobs.get(knob)).split()).lower() for knobs in knob_files]
+    return next((value for value in values if value in (on, off)), off) == on
+
+
 def comment_text(path, line):
     """Returns the comment part of a code line, or None when the line doesn't have a comment."""
     for pattern, endings in COMMENTS.items():
@@ -196,7 +247,7 @@ def strip_code(line):
     return re.sub(r"https?://\S+", "", line)
 
 
-def check_line(where, number, text, markdown, findings, comment=False):
+def check_line(where, number, text, markdown, findings, comment=False, staged=False):
     prose = strip_code(text)
     for rule, pattern in HARD:
         if pattern.search(prose):
@@ -206,7 +257,7 @@ def check_line(where, number, text, markdown, findings, comment=False):
     # Heading sizes only matter in PR, issue and comment bodies, not in files with their own heading format.
     if markdown and not base_name(where).upper().startswith(("README", "CHANGELOG")):
         for rule, pattern in MARKDOWN:
-            if pattern.search(text):
+            if pattern.search(text) and not (staged and rule == "heading bigger than h3"):
                 findings.append((where, number, "check", rule, text.strip()))
     if markdown and long_table_cell(prose):
         findings.append((where, number, "check", "long table cell", text.strip()))
@@ -502,7 +553,7 @@ def check_staged(findings):
                     prose.append((number, line))
             added_prose = [(number, line) for number, line in prose if number in lines]
             for number, line in added_prose:
-                check_line(path, number, line, True, findings)
+                check_line(path, number, line, True, findings, staged=True)
             if not quotes_bad_examples(path):
                 check_paragraphs(path, prose, findings, set(lines))
                 check_verbs(path, added_prose, findings)
@@ -550,7 +601,8 @@ def explain(rule):
 
 def print_finding(finding):
     where, number, kind, rule, excerpt = finding
-    print(f"{where}:{number}: {kind}: {rule}: {excerpt[:160]}")
+    knob = " (`{} {}`)".format(*PICKED[rule]) if rule in PICKED else ""
+    print(f"{where}:{number}: {kind}: {rule}: {excerpt[:160]}{knob}")
 
 
 def main(args):
@@ -576,8 +628,12 @@ def main(args):
             with open(path, encoding="utf-8", errors="replace") as file:
                 texts.append(Text(path, check_text(path, file.read(), path.endswith(PROSE_FILES), findings)))
 
-    # Returns before the Vale lookup, because no rule has a line to read.
-    if not any(text.lines for text in texts):
+    knob_files = read_knob_files()
+    findings = [finding for finding in findings if is_on(finding[3], knob_files)]
+
+    # Returns before the Vale lookup, because no rule has a line to read. A staged file with a NUL byte has a finding
+    # but no lines, because git shows it as binary.
+    if not findings and not any(text.lines for text in texts):
         print("0 hard, 0 to check")
         return 0
 
