@@ -131,8 +131,8 @@ Work the whole change out end to end, then stage and present exactly one commit 
 1. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim. Fix every warning in touched files. Write the whole output of each run to a file and read the failures there, never through `tail` or `head`. [stages.md](references/stages.md) has the other rules for runs.
 2. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). When a check needs an app or game running and it isn't, ask the user to start it right away.
 3. Unless `docs` is `off`, add a changelog entry in the same commit for anything a user of the project would notice. [stages.md](references/stages.md) has the rules.
-4. Sweep every new line of prose (comments, doc comments, test names, the commit subject) for tells: run `python3 <skills>/repo-writing/scripts/prose_check.py --staged` after staging and fix what it flags.
-5. Stage by explicit path. Run `git status --short` first and read it. Never `git add -A` or `git commit -a`. Every staged hunk must match the commit subject. An untracked file never rides along in an unrelated commit.
+4. Stage by explicit path. Run `git status --short` first and read it. Never `git add -A` or `git commit -a`. Every staged hunk must match the commit subject. An untracked file never rides along in an unrelated commit.
+5. Sweep every new line of prose (comments, doc comments, test names, the commit subject) for tells: run `python3 <skills>/repo-writing/scripts/prose_check.py --staged`, fix what it flags and restage. Rerun the affected tests when a fix touches code.
 6. Present in this shape and end the turn. The gate fits in 12 lines, with all checks on 1 line and the subject right above `Approve?`. Add up to 3 points the user has to decide. Leave it staged for the user's editor.
 
 ````text

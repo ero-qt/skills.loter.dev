@@ -121,16 +121,29 @@ class StageBriefs(unittest.TestCase):
     # Every writing agent ends with the same chain, so it lives once in "Every stage" and the sections point at it.
     def test_closing_chain_is_written_once(self):
         briefs = read(os.path.join(REFERENCES, "stage-briefs.md"))
-        chain = closing_chain(briefs)
 
-        steps = ["Stage by explicit path", "Prose check", "Restage", "Tests:", "started in background", "start again",
-                 "Repeat until green", "`reason`", "Run stops"]
-        places = [chain.find(step) for step in steps]
-        self.assertNotIn(-1, places, dict(zip(steps, places)))
-        self.assertEqual(places, sorted(places))
         for text in ["git add -A", "tail", "prose_check.py --staged"]:
             with self.subTest(text=text):
                 self.assertEqual(briefs.count(text), 1)
+
+    # The user reads the staged diff as finished work, so a stage only stages what its checks already passed.
+    def test_closing_chain_stages_last(self):
+        chain = closing_chain(read(os.path.join(REFERENCES, "stage-briefs.md")))
+
+        steps = ["Linter, formatter", "every CI command", "start again at 1", "Stage by explicit path",
+                 "prose_check.py --staged", "Then restage", "Hand off"]
+        places = [chain.find(step) for step in steps]
+        self.assertNotIn(-1, places, dict(zip(steps, places)))
+        self.assertEqual(places, sorted(places))
+
+    # Work by hand follows the same order as the chain of the agents.
+    def test_commit_loop_stages_before_the_prose_check(self):
+        loop = section(read(os.path.join(WORK_LOOP, "SKILL.md")), "7. Commit loop")
+
+        steps = ["Run the narrow tests", "Stage by explicit path", "prose_check.py --staged", "Present in this shape"]
+        places = [loop.find(step) for step in steps]
+        self.assertNotIn(-1, places, dict(zip(steps, places)))
+        self.assertEqual(places, sorted(places))
 
     # Each writer ends with the chain and Review only reads. At scope commit the driver commits after its gate.
     def test_closing_chain_names_its_writers_and_the_hand_back(self):

@@ -89,11 +89,11 @@ After drafting a file, delete every comment whose absence loses nothing.
 - A test checks a real mismatch, a value that is wrong in a way that can happen (a cut-off header, a length off by one), not a trivial argument guard.
 - Write expected values inline in the assertion instead of as one-use named fields.
 
-## 7. Before staging
+## 7. Last check
 
 Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder that holds these skills, one level above the base directory shown when a skill loads. Run Python scripts with `python3` (`python` on Windows).
 
-Run the prose check on the added comment lines and fix what it flags:
+Once the work is done and staged, run the prose check on the added comment lines and fix what it flags:
 
 ```bash
 python3 <skills>/repo-writing/scripts/prose_check.py --staged

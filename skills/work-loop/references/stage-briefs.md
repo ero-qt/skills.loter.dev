@@ -26,14 +26,15 @@ Rules:
 
 Every writing agent ends with it: trivial work agent, Build, both Harden agents, Fix.
 
-1. Stage by explicit path. Never `git add -A`, `git add .`, `git commit -a`.
-2. Prose check (`python3 <skills>/repo-writing/scripts/prose_check.py --staged`), linter, formatter. Restage what they change.
-3. Tests: every CI command as given, whole output of each into own log file. Read log, never through `tail` or `head`. Only with `Tests: affected` in prompt: narrow commands for touched area instead.
-4. Command started in background: wait until it ends and read its log before return.
-5. Red anywhere: fix code or tests, start again at 1. Repeat until green.
-6. Can't get green: return `green: false` and `reason`. Run stops.
+1. Linter, formatter, then every CI command as given, whole output of each into own log file. Read log, never through `tail` or `head`. Only with `Tests: affected` in prompt: narrow commands for touched area instead of CI commands. Prose check among CI commands waits for step 4. Command started in background: wait until it ends and read its log before return.
+2. Red anywhere: fix code or tests, start again at 1. Stage nothing while red.
+3. Stage by explicit path. Never `git add -A`, `git add .`, `git commit -a`.
+4. Prose check (`python3 <skills>/repo-writing/scripts/prose_check.py --staged`), only here, never while building or testing. Fix what it flags. Fix touches code, like a test name: run affected tests again. Then restage and check again until 0 hard.
+5. Hand off.
 
-Review never runs it: read-only. Scope `commit`: hand back staged, never commit. Scope `pr`: chain before each commit, committed work checked by `git diff <base>..HEAD | sed -n 's/^+//p' | python3 <skills>/repo-writing/scripts/prose_check.py`.
+Can't get green: return `green: false` and `reason`, stage nothing more. What's staged stays staged. Run stops.
+
+Review never runs it: read-only. Scope `commit`: hand back staged, never commit. Scope `pr`: chain before each commit, commit after prose check, committed work checked by `git diff <base>..HEAD | sed -n 's/^+//p' | python3 <skills>/repo-writing/scripts/prose_check.py`.
 
 ## plan
 
