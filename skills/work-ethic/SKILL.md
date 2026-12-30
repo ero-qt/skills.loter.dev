@@ -1,6 +1,6 @@
 ---
 name: work-ethic
-description: "Use when the user changes or asks about a knob (auto mode, docs, issues, progress notes, agent models, worktrees, branch cleanup, commit trailers or the terse level), asks which knobs are in effect or how often the rules got broken, asks which of repo-writing, code-comments, terse-replies, design-research and work-loop covers what, or right after a compaction to reload the skills in order. Not for the work itself, which the other 5 skills cover."
+description: "Use when the user changes or asks about a knob (auto mode, docs, issues, progress notes, agent models, worktrees, branch cleanup, commit trailers, sign-offs, dashes, curly quotes, spelling or the terse level), asks which knobs are in effect or how often the rules got broken, asks which of repo-writing, code-comments, terse-replies, design-research and work-loop covers what, or right after a compaction to reload the skills in order. Not for the work itself, which the other 5 skills cover."
 ---
 
 # Work ethic
@@ -41,7 +41,7 @@ The plugin's hooks run for the whole session, whether this skill is loaded or no
 - At every prompt, `scripts/knobs.js` saves the knob phrases. When the prompt changed a knob, it shows the knobs in 1 line, like `knobs: terse full, gated`. After a reply that broke a terse rule, it shows the broken rule once. Any other prompt gets no text, so the hook doesn't cost tokens.
 - At the start of a session it shows the terse rules and the knobs. After a compaction it also lists the skills to load again. After a compaction, a resume or a fork it gives the house brief and the newest ledger record.
 - At the end of each turn, `reply-check.js` of terse-replies writes down the reply rules it finds broken. It never stops the turn.
-- Before a `git commit`, `commit-guard.js` of work-loop stops a commit with a sign-off, a generated-with line, a `Co-Authored-By` line at `trailers off`, a hard prose finding or a path that must never be staged. When source changed without a doc change, it stops the commit at `docs on` and warns at `docs repo`.
+- Before a `git commit`, `commit-guard.js` of work-loop stops a commit with a generated-with line, a `Co-Authored-By` line at `trailers off`, a `Signed-off-by` line or `git commit -s` at `signoff off`, a hard prose finding or a path that must never be staged. When source changed without a doc change, it stops the commit at `docs on` and warns at `docs repo`.
 
 ## Knobs
 
@@ -59,8 +59,21 @@ The user changes a knob by saying its phrase on a line of its own, like `docs on
 | `worktrees` | `worktrees off`, `worktrees parallel` | work-loop |
 | `cleanup` | `cleanup ask`, `cleanup auto` | work-loop |
 | `trailers` | `trailers on`, `trailers off` | work-loop |
+| `signoff` | `signoff on`, `signoff off` | work-loop |
+| `dashes` | `dashes on`, `dashes off` | repo-writing |
+| `curly-quotes` | `curly-quotes on`, `curly-quotes off` | repo-writing |
+| `spelling` | `spelling american`, `spelling british` | repo-writing |
 
-The Knobs section of work-loop and the Levels table of terse-replies give the default and what each value does.
+The Knobs section of work-loop and the Levels table of terse-replies give the default and what each value does, apart from the last 4 knobs. Those don't have a default. The commit guard and the prose check ignore them, and they stay out of the knob line, until the user picks a value:
+
+- `signoff off` stops commits with a `Signed-off-by` line and `git commit -s`.
+- `dashes off` stops commits with an em dash, an en dash or ` -- ` as a dash.
+- `curly-quotes off` stops commits with curly quotes.
+- `spelling american` flags British forms. `spelling british` turns that rule off.
+
+`on` allows what `off` stops.
+
+Where each knob is saved:
 
 - `terse` goes in `${CLAUDE_PLUGIN_DATA}/knobs.json`, the user's file, so it stays the same in every repo and session.
 - `autonomy` lasts for 1 stretch of work and never goes in a file. A resumed session, another repo or a new task starts gated again.

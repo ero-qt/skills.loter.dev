@@ -30,7 +30,8 @@ const MODEL_KNOBS = ['review-model', 'work-model'];
 const USAGE = 'Usage: node knobs.js [--data <folder>] [--session <id>] prompt | session | show [--json] '
     + '| set <knob> <value> [--user]';
 
-// The order of this table is the order of the knob line.
+// The order of this table is the order of the knob line. A knob without a default is left out of the
+// knobs and the knob line until the user saves a value, because its rule only applies once the user picks one.
 const KNOBS = {
     terse: { values: ['off', 'lite', 'full', 'ultra'], default: 'full' },
     autonomy: { values: ['gated', 'auto'], default: 'gated' },
@@ -43,12 +44,18 @@ const KNOBS = {
     worktrees: { values: ['off', 'parallel'], default: 'off' },
     cleanup: { values: ['ask', 'auto'], default: 'ask' },
     trailers: { values: ['on', 'off'], default: 'on' },
+    signoff: { values: ['on', 'off'] },
+    dashes: { values: ['on', 'off'] },
+    'curly-quotes': { values: ['on', 'off'] },
+    spelling: { values: ['american', 'british'] },
 };
 const ALWAYS_SHOWN = ['terse', 'autonomy'];
 const RELOAD_ORDER = ['terse-replies', 'repo-writing', 'code-comments', 'work-loop'];
 
 function defaults() {
-    return Object.fromEntries(Object.entries(KNOBS).map(([name, knob]) => [name, knob.default]));
+    return Object.fromEntries(Object.entries(KNOBS)
+        .filter(([, knob]) => 'default' in knob)
+        .map(([name, knob]) => [name, knob.default]));
 }
 
 // Returns the value as saved, or null when the knob doesn't take it. A model knob takes a model and an effort.
@@ -140,11 +147,13 @@ function autoInAnotherRepo(saved, { cwd, session }) {
         && Boolean(saved.repo) && Boolean(current) && saved.repo !== current;
 }
 
-// Drops the names and values a file can't set, so a broken file can't break the knob line.
+// Drops the names and values a file can't set, so a broken file can't break the knob line. The other values come
+// back the way `set` saves them, because a hand-edited file can have `OFF` or extra spaces.
 function known(values) {
     return Object.fromEntries(Object.entries(values)
-        .filter(([name, value]) => name !== 'autonomy' && typeof value === 'string'
-            && validValue(name, value.split(/\s+/).filter(Boolean)) !== null));
+        .filter(([name, value]) => name !== 'autonomy' && typeof value === 'string')
+        .map(([name, value]) => [name, validValue(name, value.split(/\s+/).filter(Boolean))])
+        .filter(([, value]) => value !== null));
 }
 
 // Returns the user's knobs over the defaults. It leaves out the repo file, so it doesn't start git.
