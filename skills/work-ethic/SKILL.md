@@ -64,7 +64,7 @@ The user changes a knob by saying its phrase on a line of its own, like `docs on
 | `curly-quotes` | `curly-quotes on`, `curly-quotes off` | repo-writing |
 | `spelling` | `spelling american`, `spelling british` | repo-writing |
 
-The Knobs section of work-loop and the Levels table of terse-replies give the default and what each value does, apart from the last 5 knobs. Those don't have a default. The commit guard and the prose check ignore them, and they stay out of the knob line, until the user picks a value:
+The Knobs section of work-loop and the Levels table of terse-replies give the default and what each value does, apart from the last 5 knobs. Those don't have a default. The commit guard and the prose check ignore them, and they stay out of the knob line, until a value is saved, by the user's pick or by the setup of work-loop:
 
 - `trailers off` stops commits with a `Co-Authored-By` or generated-with line.
 - `signoff off` stops commits with a `Signed-off-by` line and `git commit -s`.

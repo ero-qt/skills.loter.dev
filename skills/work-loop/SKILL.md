@@ -49,8 +49,8 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 
 | Knob | Values | Default | What it changes |
 |---|---|---|---|
-| `autonomy` | `gated`, `auto` | `gated` | `auto` skips the commit gate. Only the user's words turn it on for 1 stretch of work. It never goes in the file. |
-| `docs` | `repo`, `on`, `off` | `repo` | The docs pass. `repo` follows the repo's rules and files and suggests docs once for a new repo. `on` wants a doc change with every source change and the commit guard stops a commit without one. `off` leaves it out. |
+| `autonomy` | `gated`, `auto` | `gated` | `auto` skips the commit gate. Only the user's words turn it on for 1 stretch of work, so a printed `auto` came from them. |
+| `docs` | `repo`, `on`, `off` | `repo` | The docs pass. `repo` follows the repo's rules and files. `on` wants a doc change with every source change and the commit guard stops a commit without one. `off` leaves it out. |
 | `issues` | `house`, `after-code`, `never` | `house` | The issue step |
 | `narrate` | `silent`, `milestones` | `silent` | `milestones` adds a 1-line note at each step for a user who can't watch the session |
 | `review-model` | a model and an effort | the strongest model, low effort | Plan and review agents, always read-only |
@@ -64,7 +64,7 @@ The style knobs, like `trailers`, are in `<skills>/work-ethic/SKILL.md`.
 ## The order
 
 ```text
-setup (once per repo) -> state check -> read-back: the next piece, its size and path -> Go?
+setup -> state check -> read-back: the next piece, its size and path -> Go?
   -> research -> (issue draft -> Approve?)* -> branch -> PR plan: commits, each with its size -> Go?
   -> ( commit cycle of the size, or the opus agent -> present -> Approve?, or commit on auto )+
   -> branch review -> (fixups)* -> fold and reflow check -> (PR draft -> Approve?)+ -> push, open PR
@@ -75,7 +75,7 @@ Trivial work goes from `Go?` straight to the branch and the commit loop. A rejec
 
 ## 0. Setup
 
-Once per repo, before its first task: read its house style, the user's rules for it and the common practice of its language, and write the house brief of [cycle.md](references/cycle.md). When the repo has no knobs file, ask once in the read-back for docs, issues, trailers and cleanup, with the default first where a knob has one, and save every answer, defaults too.
+When the repo or empty folder has no house brief or one with open style items, read and follow [cycle.md](references/cycle.md#setup). Open items, also where the repo and a saved knob differ, get asked in their own turn before the read-back and any file. On auto, go on without asking or `Go?` and report them as open, without a default.
 
 ## 1. State check
 
@@ -95,7 +95,7 @@ bash <skills>/work-loop/scripts/state.sh "login timeout" "session cookie"
 
 ## 2. Read-back
 
-Pick the next piece of work that stands alone as 1 PR. A few lines: the change as understood, the size and path line and the branch name. A quick look at the code to understand the request is fine first, but deeper research waits for `Go?`. When a request seems to go against a documented design, say so in the read-back. Open options (issue or not, branch base) go in the read-back as one line each with the default you'd pick, so the user's answer to `Go?` settles them. End on a bare `Go?`.
+Pick the next piece of work that stands alone as 1 PR. A few lines: the change as understood, the size and path line and the branch name. A quick look at the code to understand the request is fine first, but deeper research waits for `Go?`. When a request seems to go against a documented design, say so in the read-back. Open options (issue or not, branch base, never a style) go in it as one line each with the default you'd pick, so `Go?` settles them. End on a bare `Go?`.
 
 ## 3. Research
 
@@ -120,7 +120,7 @@ Follow the `issues` knob. At `house`, skip this step on repos that don't use iss
 
 - Settle the public API shape before sketching an implementation.
 - Check in every plan for a package or another existing solution that shrinks the code the repo owns (design-research §2).
-- Post the plan of the PR as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. A trivial commit gets `opus agent` in place of its size. `Go?`
+- Post the plan of the PR as a numbered list, one commit per item, each line with its size, the behavior it covers and its first failing test. A trivial commit gets `opus agent` in place of its size. The first commit of a new repo has a readme, a changelog, a license, an agents file and CI, unless the user left one out. `Go?`
 - Build only what was asked and what the issue needs. Never cut or weaken a feature the user called required. Propose a later slice instead. Don't bring back a rejected design under a new name. Ask before adding a limit, guard or refusal the task doesn't strictly need (design-research §4).
 
 ## 7. Commit loop

@@ -29,7 +29,7 @@ SKILL.md picks the workflow by the size of the commit, or by the largest commit 
 
 | Stage | What happens | Proof for the ledger |
 |---|---|---|
-| Slice plan | Write the goal as 1 result someone can see ("the tool reads X and prints Y"), the rules for every commit and the commits in order, each with its size and first failing test. Also write down what's out of scope. For a new repo, suggest a readme, changelog, agents file, license and CI once. [slice-plan.md](slice-plan.md) has the form. The user says Go. | `slice: <path>, 5 commits` |
+| Slice plan | Write the goal as 1 result someone can see ("the tool reads X and prints Y"), the rules for every commit and the commits in order, each with its size and first failing test. Also write down what's out of scope. [slice-plan.md](slice-plan.md) has the form. The user says Go. | `slice: <path>, 5 commits` |
 | State check | Run `state.sh`. The tree doesn't have edits you didn't make. | `state: ok, 0 behind` |
 | Plan and research | Research the change and plan it before any code exists. [Brief](stage-briefs.md#plan) | `plan: 4 files, 6 tests, 3 sources` |
 | Build | Write the failing tests of the plan first, then the least code that makes them pass. [Brief](stage-briefs.md#build) | `build: fails: <the failure line, word for word>; passes: <the last line of each command>` |

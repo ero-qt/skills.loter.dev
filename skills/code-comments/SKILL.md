@@ -16,7 +16,7 @@ Before writing or changing anything, look at what is already there and match it.
 - `.editorconfig`, the linter and analyzer config (`clippy.toml`, `rustfmt.toml`, `.globalconfig`, `stylecop.json`, `ruff.toml`, `.eslintrc*`) and the CI format and lint steps. Follow their naming and width rules, and fix every warning in touched files.
 - The comment density, case and tone of the file the change sits in and of its neighbors. Learn the house precedent from the pre-existing code, not from code added in this session, which may already be wrong.
 - How doc comments open, which members have them, how tests are named, how members are ordered, how wide lines run. When the repo is split, count the forms and follow the majority.
-- A new project or a repo with no precedent: follow the language's official style (rustdoc and the Rust API guidelines, the .NET BCL docs, PEP 8 and PEP 257, the language's formatter defaults). The user's own defaults for their projects are in [references/defaults.md](references/defaults.md).
+- A new project or a repo with no precedent: follow the language's official style (rustdoc and the Rust API guidelines, the .NET BCL docs, PEP 8 and PEP 257, the language's formatter defaults). This skill's defaults for the rest are in [references/defaults.md](references/defaults.md).
 - Where a clearly better modern practice exists than the house's, use it in new code only and point it out in the PR.
 
 ## 2. Make the code say it
@@ -84,7 +84,7 @@ After drafting a file, delete every comment whose absence loses nothing.
 
 ## 6. Tests
 
-- Follow the repo's test naming. Without one, the module path is the unit and the function is a short claim about behavior with no leading article (`equal_when_only_metadata_differs`), after any prefix the framework needs (`test_`). In .NET repos the user's default is `Method_Scenario_Expected`.
+- Follow the repo's test naming. Without one, the module path is the unit and the function is a short claim about behavior with no leading article (`equal_when_only_metadata_differs`), after any prefix the framework needs (`test_`). In .NET repos this skill's default is `Method_Scenario_Expected`.
 - The test name is the claim and must match what the test checks. A comment goes only where the setup is hard to follow. Use blank lines to split the steps of a test.
 - A test checks a real mismatch, a value that is wrong in a way that can happen (a cut-off header, a length off by one), not a trivial argument guard.
 - Write expected values inline in the assertion instead of as one-use named fields.

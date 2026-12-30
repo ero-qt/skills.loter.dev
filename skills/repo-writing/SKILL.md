@@ -16,11 +16,11 @@ Chat replies follow terse-replies, which also uses the tells in this skill at ev
 Before the first draft of any kind, look at what the repo already does and match it. The repo wins over every default below.
 
 - Templates: `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE*`, `CONTRIBUTING*`. Fill a template's sections in its order and keep its formatting (bold labels included). A template's heading levels and sections win over the heading and test rules below. Don't restate it.
-- Commit subjects: `git log --format=%s -40`. Match the casing (lowercase in some repos, capitalized in others), type prefixes or none, the length and how the first word is chosen.
+- Commits and files: `python3 <skills>/repo-writing/scripts/house_style.py` prints the form of the commit subjects, the trailers, the changelog, the license, the case of the file names and the tags. Match them, and match the length and the first word of the newest subjects (`git log --format=%s -10`).
 - PR and issue titles and bodies: `gh pr list --state merged -L 10 --json title,body` and `gh issue list -L 10 --json title,body`. Match the relation lines (`Closes #N`, `Part of #N.`, `Depends on #N.`), heading use and length.
 - The user's own voice: read their recent PRs and comments on the repo (`gh search prs --author @me --repo <owner/repo>`) and match their sentence length, words and punctuation.
 - Changelog and release notes: follow the existing file's format and entry order.
-- A new project with no precedent gets the common standards: imperative commit subjects, a permissive license (0BSD or MIT), a `CHANGELOG.md` in [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) form, [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html) versions and the standard GitHub templates. Where a clearly better modern practice exists than the house's, use it in new files only and say so in the PR.
+- A new project with no precedent: ask the user for the form of the commit subjects, the license, the changelog and the file names, the way the Setup section of `<skills>/work-loop/references/cycle.md` does it. Where a clearly better modern practice exists than the house's, use it in new files only and say so in the PR.
 
 ## 2. Voice
 
@@ -59,7 +59,7 @@ Defaults when the house doesn't have a stronger convention:
 - Lowercase like a comment, with names, acronyms and code names in their own case. Imperative, no articles (`add tick provider`, not `add a tick provider`).
 - The subject says what the commit does to the repo, with a verb a diff can show: add, remove, fix, rename, move, split, replace, bump, rework. Never what the code does at run time (`add definition route for generic field counts`, not `resolve generic field counts through definitions`). Check the first word of every subject against this before showing it.
 - The code's exact names are fine, even when they push the subject a little past 50 characters. No add-on clauses ("and prove it does").
-- Casing and prefixes follow `git log`.
+- Casing and prefixes follow the repo (§1).
 
 ## 5. Pull requests
 
