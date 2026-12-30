@@ -386,6 +386,18 @@ class SpecRules(unittest.TestCase):
         load_script().check_line("docs\\README.md", 1, "## Usage", True, findings)
         self.assertEqual(findings, [])
 
+    def test_staged_doc_file_keeps_its_h2_headings(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            with open(os.path.join(repo, "setup.md"), "w", encoding="utf-8", newline="\n") as file:
+                file.write("## Usage\n\n## Big Heading Here\n")
+            git(repo, "add", "setup.md")
+
+            _, out = run("--staged", cwd=repo)
+
+            self.assertNotIn("heading bigger than h3", out)
+            self.assertIn("setup.md:3: check: Title Case heading", out)
+
     def test_markup_decoration_is_flagged(self):
         text = "#" * 2 + " Big Heading Here\n\n- **Speed:** it got faster\n"
         _, out = run_file(text)

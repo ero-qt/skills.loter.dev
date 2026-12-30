@@ -247,7 +247,7 @@ def strip_code(line):
     return re.sub(r"https?://\S+", "", line)
 
 
-def check_line(where, number, text, markdown, findings, comment=False):
+def check_line(where, number, text, markdown, findings, comment=False, staged=False):
     prose = strip_code(text)
     for rule, pattern in HARD:
         if pattern.search(prose):
@@ -257,7 +257,7 @@ def check_line(where, number, text, markdown, findings, comment=False):
     # Heading sizes only matter in PR, issue and comment bodies, not in files with their own heading format.
     if markdown and not base_name(where).upper().startswith(("README", "CHANGELOG")):
         for rule, pattern in MARKDOWN:
-            if pattern.search(text):
+            if pattern.search(text) and not (staged and rule == "heading bigger than h3"):
                 findings.append((where, number, "check", rule, text.strip()))
     if markdown and long_table_cell(prose):
         findings.append((where, number, "check", "long table cell", text.strip()))
@@ -553,7 +553,7 @@ def check_staged(findings):
                     prose.append((number, line))
             added_prose = [(number, line) for number, line in prose if number in lines]
             for number, line in added_prose:
-                check_line(path, number, line, True, findings)
+                check_line(path, number, line, True, findings, staged=True)
             if not quotes_bad_examples(path):
                 check_paragraphs(path, prose, findings, set(lines))
                 check_verbs(path, added_prose, findings)
