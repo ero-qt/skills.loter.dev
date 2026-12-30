@@ -42,8 +42,8 @@ PHRASES = [
     ("work-model mid-model high", "work-model", "mid-model high"),
 ]
 
-STYLE_KNOBS = {"signoff": ["on", "off"], "dashes": ["on", "off"], "curly-quotes": ["on", "off"],
-               "spelling": ["american", "british"]}
+STYLE_KNOBS = {"trailers": ["on", "off"], "signoff": ["on", "off"], "dashes": ["on", "off"],
+               "curly-quotes": ["on", "off"], "spelling": ["american", "british"]}
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
@@ -169,7 +169,7 @@ class Knobs(KnobsCase):
 
         self.assertEqual(self.show(), "knobs: terse full, gated, docs off, issues never")
 
-    # Saves 1 style knob at a time, so the other 3 stay unset. A script reads the knobs as an object, so a name
+    # Saves 1 style knob at a time, so the other 4 stay unset. A script reads the knobs as an object, so a name
     # with an undefined value counts as a leftover too.
     def test_style_knob_without_a_saved_value_is_left_out(self):
         names = ("const knobs = require(process.argv[1]); const [dataDir, cwd] = process.argv.slice(2);"
@@ -529,15 +529,15 @@ class KnobTables(KnobsCase):
                     self.prompt(phrase)
                     self.assertEqual(json.loads(self.show("--json", "--session", "one"))[knob], value)
 
-    # The text under the table calls the knobs without a default "the last 4 knobs".
+    # The text under the table calls the knobs without a default "the last 5 knobs".
     def test_work_ethic_table_lists_every_knob_and_ends_with_the_style_knobs(self):
         rows = table_rows(os.path.join(SKILLS, "work-ethic", "SKILL.md"), "Knobs")
         names = [name for row in rows for name in code_spans(row[0])]
         listed = self.run_script("set", "colour", "blue").stderr.strip().split("Knobs: ", 1)[1].rstrip(".")
 
         self.assertEqual(names, listed.split(", "))
-        self.assertEqual([name for name in names if name not in json.loads(self.show("--json"))], names[-4:])
-        self.assertEqual({code_spans(row[0])[0]: code_spans(row[1]) for row in rows[-4:]},
+        self.assertEqual([name for name in names if name not in json.loads(self.show("--json"))], names[-5:])
+        self.assertEqual({code_spans(row[0])[0]: code_spans(row[1]) for row in rows[-5:]},
                          {name: [f"{name} {value}" for value in values] for name, values in STYLE_KNOBS.items()})
 
     def test_defaults_match_the_work_loop_and_terse_tables(self):

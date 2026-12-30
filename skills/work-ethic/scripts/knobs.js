@@ -43,7 +43,7 @@ const KNOBS = {
     scope: { values: ['commit', 'pr'], default: 'commit' },
     worktrees: { values: ['off', 'parallel'], default: 'off' },
     cleanup: { values: ['ask', 'auto'], default: 'ask' },
-    trailers: { values: ['on', 'off'], default: 'on' },
+    trailers: { values: ['on', 'off'] },
     signoff: { values: ['on', 'off'] },
     dashes: { values: ['on', 'off'] },
     'curly-quotes': { values: ['on', 'off'] },

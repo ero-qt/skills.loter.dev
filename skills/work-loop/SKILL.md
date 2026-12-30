@@ -58,7 +58,8 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 | `scope` | `commit`, `pr` | `commit` | `pr` runs 1 workflow for the whole PR |
 | `worktrees` | `off`, `parallel` | `off` | Independent work while a commit cycle runs goes in another worktree. `off` asks once per repo, `parallel` doesn't ask. |
 | `cleanup` | `ask`, `auto` | `ask` | Whether you ask before you delete a merged branch, locally and on the fork |
-| `trailers` | `on`, `off` | `on` | `off` blocks `Co-Authored-By` lines. Set it when the house brief bans them. |
+
+The style knobs, like `trailers`, are in `<skills>/work-ethic/SKILL.md`.
 
 ## The order
 
@@ -74,7 +75,7 @@ Trivial work goes from `Go?` straight to the branch and the commit loop. A rejec
 
 ## 0. Setup
 
-Once per repo, before its first task: read its house style, the user's rules for it and the common practice of its language, and write the house brief of [cycle.md](references/cycle.md). When the repo has no knobs file, ask once in the read-back for docs, issues, trailers and cleanup, with the defaults first, and save every answer, defaults too.
+Once per repo, before its first task: read its house style, the user's rules for it and the common practice of its language, and write the house brief of [cycle.md](references/cycle.md). When the repo has no knobs file, ask once in the read-back for docs, issues, trailers and cleanup, with the default first where a knob has one, and save every answer, defaults too.
 
 ## 1. State check
 
