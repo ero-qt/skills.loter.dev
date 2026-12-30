@@ -576,8 +576,9 @@ def main(args):
             with open(path, encoding="utf-8", errors="replace") as file:
                 texts.append(Text(path, check_text(path, file.read(), path.endswith(PROSE_FILES), findings)))
 
-    # Returns before the Vale lookup, because no rule has a line to read.
-    if not any(text.lines for text in texts):
+    # Returns before the Vale lookup, because no rule has a line to read. A staged file with a NUL byte has a finding
+    # but no lines, because git shows it as binary.
+    if not findings and not any(text.lines for text in texts):
         print("0 hard, 0 to check")
         return 0
 

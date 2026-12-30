@@ -575,6 +575,18 @@ class ValeCall(unittest.TestCase):
 
 
 class NothingToCheck(unittest.TestCase):
+    def test_staged_nul_byte_fails(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            with open(os.path.join(repo, "a.md"), "wb") as file:
+                file.write(b"The build caches the restore step.\0\n" + b"It reads 1 file.\n" * 4)
+            git(repo, "add", "a.md")
+
+            code, out = run("--staged", cwd=repo)
+
+            self.assertEqual(code, 1)
+            self.assertIn("a.md:0: hard: NUL byte in a text file", out)
+
     # A commit with only deletions stages no text, so no rule has anything to read.
     def test_staged_without_text_passes_before_looking_for_vale(self):
         with tempfile.TemporaryDirectory() as repo:
