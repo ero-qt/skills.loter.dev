@@ -40,7 +40,7 @@ class CommitGuard(unittest.TestCase):
     def setUp(self):
         self.repo = tempfile.mkdtemp()
         self.data = tempfile.mkdtemp()
-        self.env = dict(os.environ, CLAUDE_PLUGIN_DATA=self.data, **GIT_ENV)
+        self.env = dict(os.environ, CLAUDE_PLUGIN_DATA=self.data, LOTER_DATA="", **GIT_ENV)
         self.git("init", "-q", "-b", "main")
         self.write("README.md", "# Demo\n")
         self.git("add", "README.md")

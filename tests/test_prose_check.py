@@ -61,7 +61,7 @@ def run_process(*args, stdin=None, cwd=None, env=None, knobs=None):
     with tempfile.TemporaryDirectory() as data:
         write_knobs(data, knobs or {})
         return subprocess.run([sys.executable, "-I", SCRIPT, *args], input=stdin, capture_output=True,
-                              cwd=cwd or data, env=dict(env, CLAUDE_PLUGIN_DATA=data), encoding="utf-8")
+                              cwd=cwd or data, env=dict(env, CLAUDE_PLUGIN_DATA=data, LOTER_DATA=""), encoding="utf-8")
 
 
 def run(*args, **options):
@@ -173,14 +173,26 @@ class PickedRules(unittest.TestCase):
     def test_unreadable_or_unset_user_folder_counts_as_not_saved(self):
         with tempfile.TemporaryDirectory() as folder:
             os.makedirs(os.path.join(folder, "knobs.json"))
-            env = dict(os.environ, VALE=VALE)
+            env = dict(os.environ, VALE=VALE, LOTER_DATA="")
             env.pop("CLAUDE_PLUGIN_DATA", None)
             for extra in [{}, {"CLAUDE_PLUGIN_DATA": ""}, {"CLAUDE_PLUGIN_DATA": folder},
-                          {"CLAUDE_PLUGIN_DATA": os.path.join(folder, "missing")}]:
+                          {"CLAUDE_PLUGIN_DATA": os.path.join(folder, "missing")}, {"LOTER_DATA": folder}]:
                 with self.subTest(extra=list(extra.values())):
                     result = subprocess.run([sys.executable, "-I", SCRIPT, "--text", "the scan — then"], cwd=folder,
                                             env=dict(env, **extra), capture_output=True, encoding="utf-8")
                     self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_plugin_folder_wins_over_the_exported_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write_knobs(os.path.join(folder, "plugin"), {"dashes": "on"})
+            write_knobs(os.path.join(folder, "exported"), NO_DASHES)
+            for plugin, code in [("", 1), (os.path.join(folder, "plugin"), 0)]:
+                with self.subTest(plugin=plugin):
+                    env = dict(os.environ, VALE=VALE, CLAUDE_PLUGIN_DATA=plugin,
+                               LOTER_DATA=os.path.join(folder, "exported"))
+                    result = subprocess.run([sys.executable, "-I", SCRIPT, "--text", "the scan \u2014 then"], cwd=folder,
+                                            env=env, capture_output=True, encoding="utf-8")
+                    self.assertEqual(result.returncode, code, result.stderr)
 
     # knobs.js has its own list of the knobs and their values, so this saves every value with that script.
     @unittest.skipIf(shutil.which("node") is None, "node is not installed")
@@ -740,7 +752,7 @@ class ValeCall(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             vale = broken_vale(folder, "{}", 0)
             write_knobs(folder, NO_DASHES)
-            with mock.patch.dict(os.environ, VALE=vale, CLAUDE_PLUGIN_DATA=folder), \
+            with mock.patch.dict(os.environ, VALE=vale, CLAUDE_PLUGIN_DATA=folder, LOTER_DATA=""), \
                     mock.patch.object(module.subprocess, "run", fake), \
                     mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
                 code = module.main(["--text", "the scan — then"])

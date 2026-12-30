@@ -21,7 +21,7 @@ def days_ago(days):
 class Status(unittest.TestCase):
     def setUp(self):
         self.data = tempfile.mkdtemp()
-        self.env = dict(os.environ, CLAUDE_PLUGIN_DATA=self.data)
+        self.env = dict(os.environ, CLAUDE_PLUGIN_DATA=self.data, LOTER_DATA="")
 
     def tearDown(self):
         shutil.rmtree(self.data, ignore_errors=True)

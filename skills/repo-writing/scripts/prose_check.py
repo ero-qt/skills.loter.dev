@@ -15,7 +15,7 @@ A NUL byte is always a hard finding. The rules for dashes, curly quotes, trailer
 sign-offs (hard) and for British spelling (check) only run when the user picked them
 with a knob, and their findings end with that knob. The knobs come from
 `work-loop/knobs.json` in the git folder of the current repo, then from `knobs.json` in
-the folder of the CLAUDE_PLUGIN_DATA environment variable.
+the folder of the CLAUDE_PLUGIN_DATA environment variable, or of LOTER_DATA without it.
 
 Then Vale runs the rules in `../vale` on the same lines when it's on PATH or at the
 path in the VALE environment variable. Its alerts print as `check` findings named
@@ -218,8 +218,9 @@ def read_knob_files():
     except OSError:
         # Without git only the user's file counts.
         pass
-    if os.environ.get("CLAUDE_PLUGIN_DATA"):
-        folders.append(os.environ["CLAUDE_PLUGIN_DATA"])
+    data_folder = os.environ.get("CLAUDE_PLUGIN_DATA") or os.environ.get("LOTER_DATA")
+    if data_folder:
+        folders.append(data_folder)
 
     files = []
     for folder in folders:

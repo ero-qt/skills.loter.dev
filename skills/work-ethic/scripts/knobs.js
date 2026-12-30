@@ -13,11 +13,13 @@
 //                                             After a compaction it also prints what to reload. After a
 //                                             compaction, a resume or a fork it prints the house brief
 //                                             and the newest ledger record. Auto mode ends at any session
-//                                             start but a compaction
+//                                             start but a compaction. The hook also exports the data
+//                                             folder as LOTER_DATA to the Bash commands of the session
 //     node knobs.js show [--json]             print the knobs in effect
 //     node knobs.js set <knob> <value> [--user]
 //                                             save a knob for this repo, or for every repo with --user
-// Each command takes --data <folder> in place of CLAUDE_PLUGIN_DATA and --session <id> for the session's autonomy.
+// The data folder comes from --data <folder>, then CLAUDE_PLUGIN_DATA, then LOTER_DATA. Each command also takes
+// --session <id> for the session's autonomy.
 
 const fs = require('fs');
 const os = require('os');
@@ -211,8 +213,30 @@ function readArgs(argv) {
     return options;
 }
 
-function dataDirOf(options) {
-    return options.data || process.env.CLAUDE_PLUGIN_DATA || path.join(os.homedir(), '.claude');
+const FALLBACK_DATA_DIR = path.join(os.homedir(), '.claude');
+
+function dataDirOf(options = {}) {
+    return options.data || process.env.CLAUDE_PLUGIN_DATA || process.env.LOTER_DATA || FALLBACK_DATA_DIR;
+}
+
+// Exports the data folder to the Bash commands of the session, because only hooks get CLAUDE_PLUGIN_DATA. A `'` goes in
+// double quotes because every line has to be a plain assignment for PowerShell commands to get the variables:
+// https://code.claude.com/docs/en/hooks#persist-environment-variables
+function exportDataDir() {
+    const { CLAUDE_ENV_FILE: file, CLAUDE_PLUGIN_DATA: dataDir } = process.env;
+    if (!file || !dataDir) {
+        return;
+    }
+
+    const line = `export LOTER_DATA='${dataDir.replaceAll("'", `'"'"'`)}'\n`;
+    try {
+        const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+        if (!`\n${text}`.includes(`\n${line}`)) {
+            fs.appendFileSync(file, text && !text.endsWith('\n') ? `\n${line}` : line);
+        }
+    } catch {
+        // An unwritable file never fails the session start.
+    }
 }
 
 function readEvent(input) {
@@ -282,6 +306,8 @@ function runSession(context, event) {
         }
     }
 
+    exportDataDir();
+
     const knobs = readKnobs(context);
     const lines = [reminder(knobs.terse), knobLine(knobs)];
     if (event.source === 'compact') {
@@ -308,6 +334,10 @@ function main(argv) {
     const options = readArgs(argv);
     const [command, ...rest] = options.words;
     const context = { dataDir: dataDirOf(options), cwd: process.cwd(), session: options.session, user: options.user };
+    if (context.dataDir === FALLBACK_DATA_DIR) {
+        console.error(`LOTER_DATA isn't set, so the user's knobs come from '${FALLBACK_DATA_DIR}', which the hooks `
+            + 'may not read. Pass the data folder of the plugin with --data.');
+    }
 
     if (command === 'show' && !rest.length) {
         const knobs = readKnobs(context);
@@ -340,7 +370,7 @@ function main(argv) {
     return 1;
 }
 
-module.exports = { findChanges, knobLine, readKnobs, readUserKnobs, saveKnobs };
+module.exports = { dataDirOf, findChanges, knobLine, readKnobs, readUserKnobs, saveKnobs };
 
 if (require.main === module) {
     const options = readArgs(process.argv.slice(2));
