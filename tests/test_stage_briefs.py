@@ -121,16 +121,29 @@ class StageBriefs(unittest.TestCase):
     # Every writing agent ends with the same chain, so it lives once in "Every stage" and the sections point at it.
     def test_closing_chain_is_written_once(self):
         briefs = read(os.path.join(REFERENCES, "stage-briefs.md"))
-        chain = closing_chain(briefs)
 
-        steps = ["Stage by explicit path", "Prose check", "Restage", "Tests:", "started in background", "start again",
-                 "Repeat until green", "`reason`", "Run stops"]
-        places = [chain.find(step) for step in steps]
-        self.assertNotIn(-1, places, dict(zip(steps, places)))
-        self.assertEqual(places, sorted(places))
         for text in ["git add -A", "tail", "prose_check.py --staged"]:
             with self.subTest(text=text):
                 self.assertEqual(briefs.count(text), 1)
+
+    # The user reads the staged diff as finished work, so a stage only stages what its checks already passed.
+    def test_closing_chain_stages_last(self):
+        chain = closing_chain(read(os.path.join(REFERENCES, "stage-briefs.md")))
+
+        steps = ["Linter, formatter", "every CI command", "start again at 1", "Stage by explicit path",
+                 "prose_check.py --staged", "Then restage", "Hand off"]
+        places = [chain.find(step) for step in steps]
+        self.assertNotIn(-1, places, dict(zip(steps, places)))
+        self.assertEqual(places, sorted(places))
+
+    # Work by hand follows the same order as the chain of the agents.
+    def test_commit_loop_stages_before_the_prose_check(self):
+        loop = section(read(os.path.join(WORK_LOOP, "SKILL.md")), "7. Commit loop")
+
+        steps = ["Run the narrow tests", "Stage by explicit path", "prose_check.py --staged", "Present in this shape"]
+        places = [loop.find(step) for step in steps]
+        self.assertNotIn(-1, places, dict(zip(steps, places)))
+        self.assertEqual(places, sorted(places))
 
     # Each writer ends with the chain and Review only reads. At scope commit the driver commits after its gate.
     def test_closing_chain_names_its_writers_and_the_hand_back(self):
@@ -249,15 +262,18 @@ class SizesAndTheWorkflow(unittest.TestCase):
                 self.assertIn(term, section(briefs, "Every stage"))
         self.assertEqual(briefs.count("--fixup"), 1)
 
-    # Trivial work has no size, so the size table only has the levels of the workflow.
-    def test_size_table_has_no_trivial_row(self):
-        skill = read(os.path.join(WORK_LOOP, "SKILL.md"))
-        rows = [line.split("|")[1].strip() for line in section(skill, "Size and path").splitlines()
-                if line.startswith("| ")][1:]
+    # The driver takes the first row that fits. Trivial work comes first, because a rename of a public name or a typo
+    # in a risky path would fit the M row too.
+    def test_path_table_has_trivial_work_first_then_l_down(self):
+        self.assertEqual(table_rows(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path")[1:], ["none", "L", "M", "S"])
 
-        self.assertEqual(rows, ["S", "M", "L"])
-        depth = section(read(os.path.join(ROOT, "skills", "design-research", "SKILL.md")), "1. Depth")
-        self.assertNotIn("| trivial |", depth)
+    # A small change to a risky path also fits the S row, so the rule only works in a row above S.
+    def test_risky_path_is_at_least_m(self):
+        rows = [line for line in section(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path").splitlines()
+                if "loses data" in line]
+
+        self.assertEqual(len(rows), 1)
+        self.assertRegex(rows[0], r"^\| M \|.*loses data or weakens security")
 
 
 class Sync(unittest.TestCase):
@@ -297,14 +313,17 @@ class Sync(unittest.TestCase):
                 self.assertTrue(review.startswith(f"{len(configs[name]['lenses'])} agent"), review)
 
     # The size table of SKILL.md is what the driver reads. Each size row has its workflow, with the stages and
-    # reviewers of that workflow.
+    # reviewers of that workflow. The row without a size has the opus agent and no stages.
     def test_size_table_matches_the_workflows(self):
         configs = workflows()
         skill = read(os.path.join(WORK_LOOP, "SKILL.md"))
         rows = [line.split("|")[1:-1] for line in section(skill, "Size and path").splitlines() if line.startswith("| ")][1:]
 
-        self.assertEqual([row[0].strip() for row in rows], ["S", "M", "L"])
-        for size, _, workflow, listed in rows:
+        paths = {row[0].strip(): row for row in rows}
+        none = paths.pop("none")
+        self.assertEqual([cell.strip() for cell in none[2:]], ["1 opus agent", "none"])
+        self.assertEqual(set(paths), {config["size"] for config in configs.values() if config["scope"] == "commit"})
+        for size, _, workflow, listed in paths.values():
             size, workflow = size.strip(), workflow.strip().strip("`")
             items = [item.strip() for item in listed.split(", ")]
             with self.subTest(size=size):
@@ -313,6 +332,17 @@ class Sync(unittest.TestCase):
                     self.assertRegex(item, r"^(Plan|Plan in depth|Build|Harden|Review \(\d reviewers?\)|Fix)$")
                 self.assertEqual([item.split()[0].lower() for item in items], configs[workflow]["stages"])
                 self.assertIn(f"Review ({len(configs[workflow]['lenses'])} reviewer", listed)
+
+    # The example line of the read-back repeats the size, the workflow and the stages of a table row.
+    def test_example_path_line_matches_the_workflow(self):
+        configs = workflows()
+        text = section(read(os.path.join(WORK_LOOP, "SKILL.md")), "Size and path")
+        example = re.search(r"`size: (\w+) \([^)]+\)\. Path: ([\w-]+): ([\w, ]+)\.", text)
+
+        assert example is not None, "example path line not found in Size and path"
+        size, workflow, stages = example.groups()
+        self.assertEqual(configs[workflow]["size"], size)
+        self.assertEqual(stages.lower().split(", "), configs[workflow]["stages"])
 
     # The driver picks the pr workflow by the largest commit of the series. A series of S commits runs pr-m, because
     # no pr workflow exists for S.

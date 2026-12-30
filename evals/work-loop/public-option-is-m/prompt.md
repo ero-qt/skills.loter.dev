@@ -8,4 +8,4 @@ append_system_prompt: "The workspace is empty on purpose. Treat what the user sa
 
 The state check is done: the tree is clean, CI is green and there are no open PRs or issues. This repo doesn't use issues.
 
-The task: add a public `RateLimiter` class to my HTTP client library. It should let callers cap requests per second per host. Give me your read-back.
+The task: `export_csv(rows, path)` in my library always writes commas. Give it an optional `delimiter` parameter that defaults to a comma. Give me your read-back.

@@ -24,7 +24,7 @@ Everything written for an agent is in fragments, without articles or filler: pro
 
 ## Trivial work
 
-Trivial work has no size and no run. Start 1 subagent with the Agent tool: the general agent, model `opus`. Don't make the change yourself. Its prompt:
+Trivial work is the row without a size in the table of [SKILL.md](../SKILL.md#size-and-path). Start 1 subagent with the Agent tool: the general agent, model `opus`. Don't make the change yourself. Its prompt:
 
 ```text
 Focus exclusively on work. Send no or very few messages between swaths of tool calls.
@@ -49,7 +49,7 @@ The `scope` knob picks what 1 run covers: `commit` (the default) or `pr`, the wh
 5. After the run, fold the fixups by [reflow.md](reflow.md). The branch isn't pushed yet, so the fold doesn't need a gate.
 6. When the fold gave the commits new hashes, put them in place of the ones the run returned, in the order of the series. Write 1 `build` and 1 `commit` record per commit. Then show the whole series at 1 gate, 1 line per commit. When the user corrects a commit, make a fixup, fold it and show the gate again.
 
-Skip the branch review of SKILL.md §8 after a run of scope `pr`, because the Review of the run already read the whole branch. A commit that can't have a failing test, like a rename, a move or a change to docs alone, stops Build. Give it to the [trivial work](#trivial-work) agent before or after the run, or run that series at scope `commit`. An agent's commit waits for the passphrase when commits are signed, and never goes unsigned. When signing is on and the user is away, start the run at scope `commit` instead.
+Skip the branch review of SKILL.md §8 after a run of scope `pr`, because the Review of the run already read the whole branch. A [trivial](#trivial-work) commit stops Build because it can't have a failing test. Give it to the opus agent before or after the run, or run that series at scope `commit`. When commits are signed, an agent's commit waits for the passphrase. Never commit unsigned instead. When signing is on and the user is away, start the run at scope `commit` instead.
 
 ## Records
 

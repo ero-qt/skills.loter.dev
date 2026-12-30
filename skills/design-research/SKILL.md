@@ -13,7 +13,7 @@ Paths like `<skills>/work-loop/SKILL.md` start at the folder above this skill's 
 
 ## 1. Depth
 
-The size of the change picks how deep you go. work-loop picks the size in the read-back by the table in `<skills>/work-loop/SKILL.md`. Without work-loop, S is 1 behavior in about 50 lines, M is several behaviors or a change to the public surface, L is a new feature, public type, dependency or tool, or more than about 300 lines.
+The size of the change picks how deep you go. work-loop picks the size in the read-back by the table in `<skills>/work-loop/SKILL.md`. Without a read-back, pick it from the same table.
 
 | Size | Depth |
 |---|---|
