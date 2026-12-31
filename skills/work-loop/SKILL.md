@@ -174,7 +174,7 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 
 - Watch reviews and CI. After a changes-requested review, check for new commits or a merge before and during the fix. Report fast.
 - Before any force-push, `git fetch` and read the remote branch. Keep commits a maintainer pushed and push with `--force-with-lease`.
-- After a merge: fetch, fast-forward the default branch, rebase dependent branches, delete the merged branch and its backup ref locally and on the fork (ask first at `cleanup: ask`), then present what's next.
+- After a merge: fetch, fast-forward the default branch, rebase the user's other open branches, in repos they own even without a conflict (read stages.md, `Go?` for pushed ones), delete the merged branch and its backup ref locally and on the fork (ask first at `cleanup: ask`), then present what's next.
 - Finish the current issue completely before starting the next one.
 - [stages.md](references/stages.md) has the rules for rebases, re-requested reviews and releases.
 

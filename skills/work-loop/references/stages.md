@@ -67,7 +67,11 @@ SKILL.md lists what `autonomy: auto` skips, under Gates and under Permissions. T
 ## Push and after the PR
 
 - At `trailers: off`, `git log --format=%B <base>..HEAD | grep -ci co-authored-by` must print `0` before a push.
-- Rebase only the PR the user points at, and only when it conflicts.
+- After every merge in a repo the user owns, rebase their other open branches onto the updated default branch, also when nothing conflicts. Bring it up yourself. Rebase unpushed branches right away. Pushed ones need a force push, so ask 1 `Go?` for all of them before you rebase. At `autonomy: auto`, queue the whole rebase of the pushed ones for the report.
+- In someone else's repo, like for a PR from a fork, rebase only the PR the user points at or one that conflicts. A force push there reruns CI and can dismiss approvals.
+- Don't rewrite someone else's branch or commits a maintainer pushed unless the user asks.
+- Rebase locally with `git rebase <default branch>`, so every commit gets signed again. A branch stacked on the merged one takes `git rebase --onto <default branch> <old tip of the merged branch>`, because a squash or rebase merge gave those commits new hashes. Count the signed commits before and after (step 6 of [reflow.md](reflow.md#fold)). Push with `--force-with-lease` only when none is missing.
+- In a repo with signed commits, never rebase through GitHub, neither to update a branch nor to merge it, because GitHub drops the signatures. A squash merge drops them too, so say that when the user picks one.
 - Re-requesting a review through the API often fails on repos the user doesn't own. Give the PR link and the click: Reviewers, the ↻ button next to the reviewer's name.
 
 ## Changelog and releases
