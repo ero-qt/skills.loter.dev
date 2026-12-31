@@ -10,7 +10,7 @@ Start 1 run of the plugin's workflow of the size per S, M or L commit, like `/lo
 
 Start the workflow by its name first, like `loter:commit-s` as the `name` input of the Workflow tool. When the tool doesn't find that name, pass the script's file as `scriptPath`, which is `<skills>/work-loop/workflows/<name>.js`. When the tool fails on that path because the session can't read its folder, read the file and pass its text unchanged as `script`. The args are the same each way. Never copy a workflow script into the repo you work on.
 
-A session without the Workflow tool can't run a size. Tell the user in the read-back and ask them to turn workflows on, or to let the work go by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review.
+A session without the Workflow tool can't run a size. Tell the user in the read-back and ask them to turn workflows on, or to let the work go by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review. At `autonomy: auto`, don't ask. Do the work by hand that way, and say so in the path line and in the report.
 
 The path line of the read-back has the model of each role. Rank the models by what the session tells you about them, like the model list of the agent tool or the user's notes. When you can't tell which model is the strongest, run every role on the session's own model and say so in the path line. Pass each agent its model by name. Plan and review agents are always read-only.
 
@@ -100,3 +100,5 @@ Claude Code asks before the Write and Edit tools or a shell redirect change a fi
 ## Cost
 
 `commit-l` runs up to 9 agents, `commit-m` up to 5 and `commit-s` up to 3. `pr-l` runs up to 8 agents and `pr-m` up to 5, plus 1 Build agent per commit.
+
+Keep the agents running at once to 9 or fewer, in a fan-out too. Run agents that build or test one at a time with capped parallelism. Read-only agents may run together but must not start processes.

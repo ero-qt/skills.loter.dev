@@ -16,10 +16,10 @@ Sidebars and quick questions stay flexible. The loop applies once work will end 
 ## Gates
 
 - The gate words are `Go?` and `Approve?`. Whatever the word gates (the read-back, the plan, the full draft, the commit) sits in chat above it, verbatim, never described.
-- Ask a gate in plain chat as the last line of the turn, below the draft.
+- Ask a gate in plain chat as the last line of the turn.
 - Use the question tool for real choices (an approach, a name, a blocker), with each option self-contained and the recommended one first. Put the reasons in the option descriptions, because text above the question can be hidden.
 - Only an explicit approve or a clear yes opens a gate. It covers only the one item just shown. "ok", "ya", "sure", "in" count as yes when they answer the gate. An acknowledgment ("ah i missed it"), frustration ("do whatever", "fine, whatever"), or approval of the work is not approval of the text. A clear approval mid-thread counts.
-- A correction to a draft opens its gate again. Show the new draft and ask again.
+- A correction or a rejected gate opens the gate again: rework, restage, present the new version and ask again.
 - Never open, post, edit, commit or push before its gate returns. Never call anything committed, opened or posted before it is. If something went out early, fix it at once and say so.
 - When the user posts in their own name, hand them the text and stop. Never post for them unless told.
 - At `autonomy: auto`, commit once your own checks pass, without asking. Pushes, PRs, comments, tags and deletes outside the repo still need their gate unless the user okayed them up front. Auto mode ends when another repo, a branch you didn't create for this work or a new task starts: say `auto ended` in 1 line and gate again. [stages.md](references/stages.md) has the rules for a stretch on auto.
@@ -41,7 +41,7 @@ A size means 1 run of its workflow from its first stage, even with the work alre
 
 The row without a size is trivial work. The opus agent does it with the [cycle.md](references/cycle.md#trivial-work) prompt, never you. Its line is `Path: opus agent (<reason>).`
 
-At scope `pr` 1 run covers the whole PR: `pr-l` when its largest commit is L, else `pr-m`, also when every commit is S. For a stage dropped by choice, follow stages.md. A stage with nothing to do only gets a `skip: <stage>: <reason>` record. Change the size only when the user says so. [stages.md](references/stages.md) has the proof of each stage, cycle.md how a run goes and what agent prompts need.
+At scope `pr` 1 run covers the whole PR: `pr-l` when its largest commit is L, else `pr-m`, also when every commit is S. For a stage dropped by choice, follow stages.md. A stage with nothing to do only gets a `skip: <stage>: <reason>` record. Change the size only when the user says so. stages.md has the proof of each stage, cycle.md how a run goes, also without the Workflow tool, and what agent prompts need.
 
 ## Knobs
 
@@ -71,21 +71,21 @@ setup -> state check -> read-back: the next piece, its size and path -> Go?
   -> watch reviews and CI -> after merge
 ```
 
-Trivial work goes from `Go?` straight to the branch and the commit loop. A rejected gate is a lap: rework, restage, present again.
+Trivial work goes from `Go?` straight to the branch and the commit loop.
 
 ## 0. Setup
 
-When the repo or empty folder has no house brief or one with open style items, read and follow [cycle.md](references/cycle.md#setup). Open items, also where the repo and a saved knob differ, get asked in their own turn before the read-back and any file. On auto, go on without asking or `Go?` and report them as open, without a default.
+When the repo or empty folder has no house brief or one with open style items, read and follow the setup in cycle.md. Open items, also where the repo and a saved knob differ, get asked in their own turn before the read-back and any file. On auto, go on without asking or `Go?` and report them as open, without a default.
 
 ## 1. State check
 
-Run it at the start of every task and after every resume. Run it again right before presenting, committing or pushing. Read [scripts/state.sh](scripts/state.sh) and run it with a few words about the task:
+Run it at the start of every task and after every resume. Run it again right before presenting, committing or pushing. Read `scripts/state.sh` and run it with a few words about the task:
 
 ```bash
 bash <skills>/work-loop/scripts/state.sh "login timeout" "session cookie"
 ```
 
-[stages.md](references/stages.md) has what it prints. Then:
+stages.md has what it prints. Then:
 
 - Open every matching PR and issue that could overlap and read it. Someone else's open PR for the same bug blocks filing a new one.
 - For a PR the session already touched, check `gh pr view <N> --json state,reviews,commits,mergeable` before touching it again. It may be merged already or a maintainer may have pushed to it.
@@ -106,7 +106,7 @@ Load the design-research skill and follow it at the depth the size calls for. It
 Follow the `issues` knob. At `house`, skip this step on repos that don't use issues. Ask in the read-back when you can't tell (no history, issues unreadable). `after-code` files the issue once the code works, before the PR. `never` skips it.
 
 - File only a confirmed cause. A theory gets said as a theory in chat, not filed.
-- Draft with repo-writing and show it the way repo-writing §12 shows every draft. `Approve?` On approve, `gh issue create --repo <owner/repo> --title "..." --body-file -` with the body on stdin, once. Keep the number.
+- Draft with repo-writing and show it by its §12. `Approve?` On approve, `gh issue create --repo <owner/repo> --title "..." --body-file -` with the body on stdin, once. Keep the number.
 - Don't split work into many tiny issues. A small side fix rides along in a related PR without its own issue.
 
 ## 5. Branch
@@ -131,7 +131,7 @@ Work the whole change out end to end, then stage and present exactly one commit 
 
 1. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim. Fix every warning in touched files. Write the whole output of each run to a file and read the failures there, never through `tail` or `head`. [stages.md](references/stages.md) has the other rules for runs.
 2. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). When a check needs an app or game running and it isn't, ask the user to start it right away.
-3. Unless `docs` is `off`, add a changelog entry in the same commit for anything a user of the project would notice. [stages.md](references/stages.md) has the rules.
+3. Unless `docs` is `off`, add a changelog entry in the same commit for anything a user of the project would notice. stages.md has the rules.
 4. Stage by explicit path. Run `git status --short` first and read it. Never `git add -A` or `git commit -a`. Every staged hunk must match the commit subject. An untracked file never rides along in an unrelated commit.
 5. Sweep every new line of prose (comments, doc comments, test names, the commit subject) for tells: run `python3 <skills>/repo-writing/scripts/prose_check.py --staged`, fix what it flags and restage. Rerun the affected tests when a fix touches code.
 6. Present in this shape and end the turn. The gate fits in 12 lines, with all checks on 1 line and the subject right above `Approve?`. Add up to 3 points the user has to decide. Leave it staged for the user's editor.
@@ -166,7 +166,7 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 
 ## 9. Pull request
 
-- Draft with repo-writing and show it the way repo-writing §12 shows every draft. `Approve?`
+- Draft with repo-writing and show it by its §12. `Approve?`
 - On approve, push the branch, then run it once, not as a draft unless the repo's own PRs start as drafts: `gh pr create --repo <owner/repo> --head <user>:<branch> --base <base> --title "..." --body-file -` with the body on stdin. A stacked PR gets `--base` set to the branch it depends on.
 - Report: the PR link and what it does, a table of the commits, the state, then `Next: say done when merged.`
 
@@ -185,7 +185,7 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 - Deleting anything (files, branches, releases, assets) needs the user's OK, except a merged branch at `cleanup: auto`. Never revert, check out, stash or overwrite a change you didn't make. Restore by exact path, never by directory.
 - Treat the uncommitted changes you made as yours. Never call your own work the user's.
 - Edit with the Edit tool. Preserve each file's encoding, BOM and line endings. After any scripted edit, check for NUL bytes and changed line endings.
-- Before a multi-agent fan-out, state the agent count and model in one line and get a yes. Keep the agents running at once to 9 or fewer. Run agents that build or test one at a time with capped parallelism. Read-only agents may run together but must not start processes.
+- Before a multi-agent fan-out outside the path of the read-back, state the agent count and model in one line and get a yes. At `autonomy: auto`, start them right after that line. cycle.md has the rules for agents that run at once.
 - Signed commits: run a normal `git commit` and wait for the user to enter the passphrase. Never kill it early and never fall back to unsigned.
 - Never wrap up or hedge because of context or session length.
 
