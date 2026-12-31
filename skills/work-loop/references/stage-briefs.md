@@ -134,7 +134,7 @@ Prompt names your lens:
 - `design`: design and reuse. Work through "Design", "Reuse" and "Shape" of checklist.
 - `tests`: tests prove claims, run proves tests. Work through "Claims" and "Verification" of checklist.
 - `prose`: every added comment, name, message, doc line, commit subject, by repo-writing and code-comments. Work through "Prose" of checklist.
-- `all`: every item of [review-checklist.md](review-checklist.md). Also run prose check of chain in "Every stage" (read-only) and each commit subject through its `--text` option. Each hard finding = `prose` finding.
+- `all`: every item of [review-checklist.md](review-checklist.md), then diff against each line of house brief. Also run prose check of chain in "Every stage" (read-only) and each commit subject through its `--text` option. Each hard finding = `prose` finding.
 
 Return `verdict` (1 line) and `findings`, each `severity` (`bug`, `design`, `prose` or `nit`), `location`, `finding`, `trigger` (input or line that shows it).
 

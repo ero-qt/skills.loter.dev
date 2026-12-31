@@ -158,7 +158,7 @@ Fixups and scope:
 
 Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it only when the user tells you to, when the branch has only trivial commits or when every commit had its review and nothing changed after it.
 
-- The reviewer is one read-only agent with no chat context. Give it the issue text, the full diff against the base, the test command and any slice plan. Tell it not to edit anything or start long processes. Have it work through [review-checklist.md](references/review-checklist.md) and return a verdict line and a table of severity, location, finding and the input that shows it.
+- The reviewer is one read-only agent with no chat context. Give it the issue text, the full diff against the base, the house brief to check the diff against each of its lines, the test command and any slice plan. Tell it not to edit anything or start long processes. Have it work through [review-checklist.md](references/review-checklist.md) and report in the form given there.
 - Judge every finding on its merits. Fix every real finding, test first, and rebut a wrong finding with the reason. A finding becomes a follow-up only when the user says so. Show the nits in the gate and fix them only when the user says so.
 - When a reviewer flags one site, rerun that criterion over the whole function and diff.
 - The branch review also runs `prose_check.py --staged` and the commit subject through `--text`. Each hard finding is a finding.
