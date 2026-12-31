@@ -54,14 +54,14 @@ The slice plan lets the branch review of SKILL.md find what a review of 1 commit
 
 ## A stretch on auto
 
-`autonomy: auto` skips the commit gate. The review itself still runs. Everything else stays: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
+SKILL.md lists what `autonomy: auto` skips, under Gates and under Permissions. The review itself still runs. The other work rules stay: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
 
 - The permissions and safety rules of SKILL.md still apply: no downloads, installs, deletes, force pushes or posts in the user's name without a yes.
 - A design fork, an unreadable failure or a reserved decision stops only that item. Write it in the plan file for the user and go on with independent work. A public API break counts as a design fork.
 - Rebasing your own unpushed commits onto a branch a maintainer updated is fine, since the push stays a fast-forward.
 - When signing needs a passphrase and the user is away, commit nothing more and report it.
 - Watch CI for up to 30 minutes. Still pending after that: report it as pending.
-- End the stretch with one report: what was done and pushed, what waits and why, then one question tool call with every queued decision.
+- End the stretch with one report: the PR plan, what was done and pushed, what waits and why, then one question tool call with every queued decision.
 - The stretch is the task or the list the user named with `auto on`, plus the branches that work creates. A hook ends it at a resumed session and at the first prompt whose folder is in another repo. The hook can't see work in another repo through `git -C` or absolute paths, a branch you didn't create or a new task. Each of those ends the stretch too: say `auto ended` and gate again.
 
 ## Push and after the PR

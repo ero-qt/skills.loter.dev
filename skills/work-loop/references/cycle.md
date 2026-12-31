@@ -42,7 +42,7 @@ Then verify, gate and record as for every commit. A red report stops the commit:
 
 The `scope` knob picks what 1 run covers: `commit` (the default) or `pr`, the whole PR. The user can pick the other scope for 1 PR when they answer the `Go?` of the PR plan. That choice isn't written to the knobs file. The path line of the read-back shows the workflow and with it the scope.
 
-1. Write the PR plan of SKILL.md §6 as always and get its `Go?`, which also covers the local commits of the run.
+1. Write the PR plan of SKILL.md §6 as always. Its `Go?` also covers the local commits of the run.
 2. Start 1 run of the pr workflow that SKILL.md picks by the largest commit, with `commits`, the series in order, each with its `subject`.
 3. Plan returns 1 entry per commit. Build runs once per commit in order, as `build:1`, `build:2` and so on. Each Build agent writes the failing test first, then the code and the doc change of its commit, and commits it.
 4. Harden, Review and Fix run once on `<base>..HEAD`. Harden and Fix commit each repair as a fixup of the commit it repairs.

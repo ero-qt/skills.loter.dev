@@ -22,7 +22,7 @@ Sidebars and quick questions stay flexible. The loop applies once work will end 
 - A correction or a rejected gate opens the gate again: rework, restage, present the new version and ask again.
 - Never open, post, edit, commit or push before its gate returns. Never call anything committed, opened or posted before it is. If something went out early, fix it at once and say so.
 - When the user posts in their own name, hand them the text and stop. Never post for them unless told.
-- At `autonomy: auto`, commit once your own checks pass, without asking. Pushes, PRs, comments, tags and deletes outside the repo still need their gate unless the user okayed them up front. Auto mode ends when another repo, a branch you didn't create for this work or a new task starts: say `auto ended` in 1 line and gate again. [stages.md](references/stages.md) has the rules for a stretch on auto.
+- At `autonomy: auto`, post the read-back and the PR plan and go on without `Go?`. Commit without asking once your own checks pass. Pushes, PRs, comments, tags and deletes outside the repo still need their gate unless the user okayed them up front. Auto mode ends when another repo, a branch you didn't create for this work or a new task starts: say `auto ended` in 1 line and gate again. [stages.md](references/stages.md) has the rules for a stretch on auto.
 
 ## Size and path
 
@@ -49,7 +49,7 @@ The user's choices for a repo are in `$(git rev-parse --git-common-dir)/work-loo
 
 | Knob | Values | Default | What it changes |
 |---|---|---|---|
-| `autonomy` | `gated`, `auto` | `gated` | `auto` skips the commit gate. Only the user's words turn it on for 1 stretch of work, so a printed `auto` came from them. |
+| `autonomy` | `gated`, `auto` | `gated` | What `auto` skips is under Gates and Permissions. Only the user's words turn it on for 1 stretch of work, so a printed `auto` came from them. |
 | `docs` | `repo`, `on`, `off` | `repo` | The docs pass. `repo` follows the repo's rules and files. `on` wants a doc change with every source change and the commit guard stops a commit without one. `off` leaves it out. |
 | `issues` | `house`, `after-code`, `never` | `house` | The issue step |
 | `narrate` | `silent`, `milestones` | `silent` | `milestones` adds a 1-line note at each step for a user who can't watch the session |
