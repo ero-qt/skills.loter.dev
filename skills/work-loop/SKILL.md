@@ -129,7 +129,7 @@ Ground rule for every stage and for work by hand: a change in behavior starts wi
 
 Work the whole change out end to end, then stage and present exactly one commit at a time. A commit with a size runs the commit cycle first. At scope `pr` the run commits the series itself and the whole series gets 1 gate after it (cycle.md). Then, for every commit:
 
-1. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim. Fix every warning in touched files. Write the whole output of each run to a file and read the failures there, never through `tail` or `head`. [stages.md](references/stages.md) has the other rules for runs.
+1. Run the narrow tests for the touched area. Run the format and lint commands CI runs, verbatim. Fix every warning in touched files. Run 1 at a time, in the foreground when it fits the tool's limit (stages.md). Never start a command that only waits for another. Write the whole output to a file and read it there, never through `tail` or `head`.
 2. Run the real thing end to end on every OS and path the change touches (the binary, the game, the tool, the page). When a check needs an app or game running and it isn't, ask the user to start it right away.
 3. Unless `docs` is `off`, add a changelog entry in the same commit for anything a user of the project would notice. stages.md has the rules.
 4. Stage by explicit path. Run `git status --short` first and read it. Never `git add -A` or `git commit -a`. Every staged hunk must match the commit subject. An untracked file never rides along in an unrelated commit.
@@ -167,16 +167,15 @@ Run it on the whole branch before every PR, also at `autonomy: auto`. Skip it on
 ## 9. Pull request
 
 - Draft with repo-writing and show it by its §12. `Approve?`
-- On approve, push the branch, then run it once, not as a draft unless the repo's own PRs start as drafts: `gh pr create --repo <owner/repo> --head <user>:<branch> --base <base> --title "..." --body-file -` with the body on stdin. A stacked PR gets `--base` set to the branch it depends on.
-- Report: the PR link and what it does, a table of the commits, the state, then `Next: say done when merged.`
+- On approve, push the branch, then run it once, not as a draft unless the repo's own PRs start as drafts: `gh pr create --repo <owner/repo> --head <user>:<branch> --base <base> --title "..." --body-file -` with the body on stdin. A stacked PR gets `--base` set to the branch it depends on. Then subscribe to the PR (stages.md).
+- Report: the PR link and what it does, a table of the commits, the state. Without a subscription, end with `Next: say done when merged.`
 
 ## 10. After
 
-- Watch reviews and CI. After a changes-requested review, check for new commits or a merge before and during the fix. Report fast.
+- stages.md covers the CI watch, re-requests and releases. After a changes-requested review, check for new commits or a merge before and during the fix. Report fast.
 - Before any force-push, `git fetch` and read the remote branch. Keep commits a maintainer pushed and push with `--force-with-lease`.
 - After a merge: fetch, fast-forward the default branch, rebase the user's other open branches, in repos they own even without a conflict (read stages.md, `Go?` for pushed ones), delete the merged branch and its backup ref locally and on the fork (ask first at `cleanup: ask`), then present what's next.
 - Finish the current issue completely before starting the next one.
-- [stages.md](references/stages.md) has the rules for rebases, re-requested reviews and releases.
 
 ## Permissions and safety
 
