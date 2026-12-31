@@ -38,6 +38,14 @@ Report terse full: staged paths, last line of each command, or red + reason.
 
 Then verify, gate and record as for every commit. A red report stops the commit: show the user the reason.
 
+At `autonomy: auto` the user doesn't look at the diff before the commit, so you're its reviewer. Before you commit, read the whole staged diff yourself and check it against:
+
+- each line of the house brief
+- the subject, which follows repo-writing §4 and covers every staged path
+- the docs, also the ones outside the diff that the change made wrong
+
+Correct a wrong subject yourself. Send every other repair to the agent that did the work or to a new opus agent, then read the new diff the same way. Never start a review agent for it. Then write 1 record, like `review: 2 findings, 2 fixed`, and commit. The final report has 1 line per finding with what happened to it.
+
 ## Scope
 
 The `scope` knob picks what 1 run covers: `commit` (the default) or `pr`, the whole PR. The user can pick the other scope for 1 PR when they answer the `Go?` of the PR plan. That choice isn't written to the knobs file. The path line of the read-back shows the workflow and with it the scope.
