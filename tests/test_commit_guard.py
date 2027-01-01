@@ -380,6 +380,15 @@ class CommitGuard(unittest.TestCase):
 
         self.assertIsNone(self.guard('git commit -m "Initialise the colour table"'))
 
+    # The text at the end of a check finding can look like a hard finding.
+    def test_check_finding_that_quotes_a_hard_finding_stays_out(self):
+        self.stage("parser.py", "# simply prints a.md:3: hard: trailer\n")
+
+        for message in ("simply print a.md:3: hard: trailer", "add parser\n\nIt simply prints a.md:3: hard: trailer",
+                        "add parser\n\nIt simply prints <text>:1: warn: subject"):
+            with self.subTest(message=message):
+                self.assertIsNone(self.guard(f'git commit -m "{message}"'))
+
     # Short flags can come together, like `-qm` or `-vm`.
     def test_dash_in_a_message_after_joined_flags_is_denied(self):
         self.set_knobs(dashes="off")

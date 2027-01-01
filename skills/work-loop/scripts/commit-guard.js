@@ -25,6 +25,8 @@ const POWERSHELL_LINE_BREAKS = { n: '\n', r: '\r' };
 const PREFIX_WORDS = ['!', '{', 'command', 'do', 'elif', 'else', 'exec', 'if', 'nohup', 'then', 'time', 'until',
     'while'];
 const PROSE_CHECK = path.join(__dirname, '..', '..', 'repo-writing', 'scripts', 'prose_check.py');
+// Matches the first kind in the line, because the text that a finding quotes can have `:1: hard: ` in it too.
+const PROSE_FINDING = /^.*?:\d+: (hard|check): /;
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 const STAGING_SUBCOMMANDS = ['add', 'mv', 'rm', 'stage'];
 // The lines a commit message can't have when their knob is off. A line can also start after an escaped line break
@@ -370,7 +372,7 @@ function proseCheck(dir, args, where) {
     }
 
     return result.stdout.split(/\r?\n/)
-        .filter((line) => /:\d+: hard: /.test(line))
+        .filter((line) => (line.match(PROSE_FINDING) || [])[1] === 'hard')
         .map((line) => (where ? line.replace(/^<text>/, where) : line));
 }
 
