@@ -1,5 +1,5 @@
-// The parts that the PreToolUse hooks for shell commands share: the command parser, the reader for git calls, the slip
-// log and the reply to Claude Code.
+// The parts that the hooks for shell commands share: the command parser, the reader for git calls, the slip log and the
+// reply to Claude Code.
 
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -231,8 +231,8 @@ function folderAfterCd(args, dir) {
 }
 
 // Returns each command with its `args` and the folder it runs in, after the commands of its command substitutions.
-// A `cd` in parentheses or in a substitution only counts in there.
-function withFolders(commands, cwd) {
+// Those are `captured`. A `cd` in parentheses or in a substitution only counts in there.
+function withFolders(commands, cwd, captured = false) {
     let dir = cwd;
     const outerDirs = [];
     return commands.flatMap((command) => {
@@ -243,10 +243,10 @@ function withFolders(commands, cwd) {
             dir = outerDirs.pop() || dir;
         }
 
-        const inner = substitutions.flatMap((list) => withFolders(list, dir));
+        const inner = substitutions.flatMap((list) => withFolders(list, dir, true));
         const args = commandWords(words);
         dir = folderAfterCd(args, dir);
-        return [...inner, { ...command, args, dir }];
+        return [...inner, { ...command, args, dir, captured }];
     });
 }
 
@@ -299,34 +299,39 @@ function log(findings, target) {
     }
 }
 
-function respond(findings, target) {
-    if (!findings.length) {
-        return;
+function respond(findings, target, hookEventName) {
+    const output = { hookEventName };
+    const context = findings.filter((finding) => finding.kind === 'note').map((finding) => finding.detail);
+    const slips = findings.filter((finding) => finding.kind !== 'note');
+    if (slips.length) {
+        log(slips, target);
+        const hints = new Set(slips.map((finding) => finding.hint).filter(Boolean));
+        const lines = slips.map((finding) => `- ${finding.rule}: ${finding.detail}`).concat([...hints]);
+        if (slips.some((finding) => finding.kind === 'hard')) {
+            output.permissionDecision = 'deny';
+            output.permissionDecisionReason = [`${target}-guard denied this ${target}:`, ...lines].join('\n');
+        } else {
+            context.unshift(`${target}-guard let this ${target} through with a warning:`, ...lines);
+        }
     }
-
-    log(findings, target);
-    const hints = new Set(findings.map((finding) => finding.hint).filter(Boolean));
-    const lines = findings.map((finding) => `- ${finding.rule}: ${finding.detail}`).concat([...hints]);
-    const output = { hookEventName: 'PreToolUse' };
-    if (findings.some((finding) => finding.kind === 'hard')) {
-        output.permissionDecision = 'deny';
-        output.permissionDecisionReason = [`${target}-guard denied this ${target}:`, ...lines].join('\n');
-    } else {
-        output.additionalContext = [`${target}-guard let this ${target} through with a warning:`, ...lines].join('\n');
+    if (context.length) {
+        output.additionalContext = context.join('\n');
     }
 
     process.stdout.write(JSON.stringify({ hookSpecificOutput: output }));
 }
 
-// Runs `check` on the event from stdin when a shell command is about to run, then logs the findings and replies with
-// them. `target` is what the hook checks, like `commit` for commit-guard.js.
+// Runs `check` on the event from stdin before or after a shell command, then logs the findings and replies with them. A
+// finding of kind `note` only adds its text to the reply and doesn't get logged. `target` is what the hook checks, like
+// `commit` for commit-guard.js.
 function runHook(target, check) {
     let input = '';
     process.stdin.on('data', (chunk) => { input += chunk; });
     process.stdin.on('end', () => {
+        let event;
         let findings = [];
         try {
-            const event = JSON.parse(input);
+            event = JSON.parse(input);
             const command = event.tool_input && event.tool_input.command;
             if (CHECKED_TOOLS.includes(event.tool_name) && typeof command === 'string') {
                 findings = check(event);
@@ -335,7 +340,9 @@ function runHook(target, check) {
             // A broken event never fails the tool call.
         }
 
-        respond(findings, target);
+        if (findings.length) {
+            respond(findings, target, event.hook_event_name);
+        }
     });
 }
 

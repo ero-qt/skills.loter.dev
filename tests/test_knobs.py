@@ -669,7 +669,8 @@ class PluginHooks(unittest.TestCase):
         hooks = PLUGIN["hooks"]
         root = os.path.dirname(SKILLS)
 
-        self.assertEqual(sorted(hooks), ["PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"])
+        self.assertEqual(sorted(hooks), ["PostToolUse", "PostToolUseFailure", "PreToolUse", "SessionStart", "Stop",
+                                         "UserPromptSubmit"])
         # knobs.js reads the source itself, so a matcher would only drop sources like `fork`.
         self.assertNotIn("matcher", hooks["SessionStart"][0])
         self.assertEqual([(group["matcher"], hook.get("if"), hook["command"].rsplit("/", 1)[1].replace('"', ""))
@@ -683,6 +684,11 @@ class PluginHooks(unittest.TestCase):
                           ("Bash|Monitor", "Bash(git *)", "command-guard.js push"),
                           ("PowerShell", "PowerShell(git *)", "commit-guard.js"),
                           ("PowerShell", None, "command-guard.js")])
+        self.assertEqual([(group["matcher"], hook.get("if"), hook["command"].rsplit("/", 1)[1].replace('"', ""))
+                          for group in hooks["PostToolUse"] for hook in group["hooks"]],
+                         [("Bash", "Bash(gh*)", "command-guard.js subscribe"),
+                          ("PowerShell", "PowerShell(gh*)", "command-guard.js subscribe")])
+        self.assertEqual(hooks["PostToolUseFailure"], hooks["PostToolUse"])
         for event, groups in hooks.items():
             for group in groups:
                 for hook in group["hooks"]:

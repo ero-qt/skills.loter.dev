@@ -45,6 +45,7 @@ The plugin's hooks run for the whole session, whether this skill is loaded or no
 - Before a command with a `sleep`, `command-guard.js` of work-loop stops one that only waits: a command that does nothing but sleep, a loop with a sleep in the foreground or more than 30 seconds of sleep. A loop in the background passes.
 - Before a `gh pr merge --rebase` or `gh pr update-branch --rebase`, `command-guard.js` stops the command in a repo with signed commits, because GitHub drops the signatures.
 - Before a `git push` in a repo with signed commits, `command-guard.js` stops the push when a commit by the user in it doesn't have a signature or when a rebase comes before it in the same command.
+- After a `gh pr create` that opened a PR, `command-guard.js` adds a note to subscribe to that PR. It never stops anything and doesn't count as a slip.
 
 ## Knobs
 

@@ -1,4 +1,4 @@
-"""The parts that the tests of the PreToolUse guards share."""
+"""The parts that the tests of the command guards share."""
 
 import json
 import os
@@ -33,9 +33,14 @@ class GuardCase(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.data, ignore_errors=True)
 
-    def guard(self, command, tool="Bash", cwd=None, raw=None, script_args=(), **tool_input):
+    def guard(self, command, tool="Bash", cwd=None, raw=None, script_args=(), response=None, error=None,
+              **tool_input):
         event = {"hook_event_name": "PreToolUse", "cwd": cwd or self.data, "tool_name": tool,
                  "tool_input": {"command": command, **tool_input}}
+        if response is not None:
+            event.update(hook_event_name="PostToolUse", tool_response=response)
+        if error is not None:
+            event.update(hook_event_name="PostToolUseFailure", error=error)
         result = subprocess.run([NODE, os.path.join(SCRIPTS, self.guard_script), *script_args],
                                 input=raw if raw is not None else json.dumps(event), capture_output=True,
                                 encoding="utf-8", env=self.env)

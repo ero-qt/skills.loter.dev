@@ -47,6 +47,50 @@
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/work-loop/scripts/command-guard.js\" subscribe"
+          }
+        ]
+      },
+      {
+        "matcher": "PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "PowerShell(gh*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/work-loop/scripts/command-guard.js\" subscribe"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/work-loop/scripts/command-guard.js\" subscribe"
+          }
+        ]
+      },
+      {
+        "matcher": "PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "PowerShell(gh*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/work-loop/scripts/command-guard.js\" subscribe"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",

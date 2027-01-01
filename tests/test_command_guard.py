@@ -698,5 +698,122 @@ class RebaseAndPushCheck(SignedRepoCase):
         self.assert_all_pass(["git rebase main && git push", "git pull --rebase && git push"])
 
 
+@unittest.skipIf(shutil.which("node") is None, "node is not installed")
+class SubscribeNote(CommandGuardCase):
+    url = "https://github.com/owner/parser/pull/12"
+
+    def note(self, command, stdout=url + "\n", **options):
+        response = {"stdout": stdout, "stderr": "", "interrupted": False, "isImage": False}
+        return self.guard(command, response=response, script_args=["subscribe"], **options)
+
+    def assert_noted(self, commands, **options):
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_warned(self.note(command, **options), self.url)
+
+    def assert_quiet(self, commands, **options):
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertIsNone(self.note(command, **options))
+
+    def test_note_to_subscribe_follows_gh_pr_create(self):
+        output = self.note("gh pr create --title 'Add parser' --body ''")
+
+        self.assert_warned(output, f"Subscribe to {self.url} now", "connect the repo", "ask the user", "stages.md")
+        self.assertEqual(output["hookEventName"], "PostToolUse")
+        self.assertEqual(self.slips(), [])
+
+    def test_wrapped_gh_calls_are_read(self):
+        self.assert_noted(["git push -u origin main && gh pr create --fill", "gh pr new --fill",
+                           "GH_REPO=owner/parser gh pr create --fill", "gh -R owner/parser pr create --fill 2>&1 | cat",
+                           "if true; then gh pr create --fill; fi", "(cd parser && gh pr create --fill)",
+                           "gh pr create --title 'Add parser' --body-file - <<'EOF'\nAdds it.\nEOF",
+                           "gh pr create --fill --dry-run; gh pr create --fill", "gh pr create --fill --web=false"])
+        self.assert_noted(["gh.exe pr create --fill", "if ($ok) {gh pr create --fill}"], tool="PowerShell")
+
+    def test_gh_calls_in_a_substitution_are_read(self):
+        commands = ["url=$(gh pr create --fill); echo $url", "echo $(gh pr create --fill)",
+                    "url=$(gh pr create --fill); echo \"PR: $url\"", "echo \"PR: $(gh pr create --title \"Add it\")\"",
+                    "url=`gh pr create --fill`; echo $url", "echo $(echo $(gh pr create --fill))",
+                    "export url=$( (cd parser) && gh pr create --fill)"]
+        self.assert_noted(commands)
+        self.assert_noted(commands, stdout=f"PR: {self.url}\n")
+        self.assert_noted(["$url = gh pr create --fill; \"PR: $url\"", "\"PR: $(gh pr create --fill)\""],
+                          tool="PowerShell", stdout=f"PR: {self.url}\r\n")
+
+    def test_substitutions_that_open_nothing_are_quiet(self):
+        self.assert_quiet(["echo '$(gh pr create --fill)'", "echo \"\\$(gh pr create --fill)\"",
+                           "echo \"$(date) gh pr create\"", "echo \"`date` gh pr create\"",
+                           "echo $(gh pr create --dry-run)",
+                           "gh pr comment 12 --body \"$(cat <<'EOF'\n$(gh pr create)\nEOF\n)\""])
+        self.assert_quiet(["url=$(gh pr create --fill 2>&1); echo \"$url\""],
+                          stdout=f"a pull request for branch \"work\" already exists:\n{self.url}\n")
+
+    def test_note_comes_when_a_later_part_of_the_command_fails(self):
+        command = "git push -u origin work && gh pr create --fill && gh pr checks --watch"
+        output = self.guard(command, error=f"Exit code 1\n{self.url}\nbuild\tfail\n", script_args=["subscribe"])
+
+        self.assert_warned(output, f"Subscribe to {self.url} now")
+        self.assertEqual(output["hookEventName"], "PostToolUseFailure")
+        self.assertIsNone(self.guard(command, error="Exit code 1\nno commits\n", script_args=["subscribe"]))
+
+    def test_gh_calls_that_open_nothing_are_quiet(self):
+        self.assert_quiet(["gh pr create --dry-run", "gh pr create --fill --web", "gh pr create -fw",
+                           "gh pr create --help", "gh pr create -h", "gh pr view 12 --json url --jq .url",
+                           "gh issue create --title 'Add parser'"])
+
+    def test_gh_pr_create_that_is_text_is_quiet(self):
+        self.assert_quiet(["echo gh pr create", "gh issue create --title 'gh pr create' --body '\ngh pr create\n'",
+                           "# gh pr create", "cat > notes.md <<'EOF'\ngh pr create\nEOF"])
+
+    def test_values_of_other_flags_are_not_read_as_the_web_flag(self):
+        self.assert_noted(["gh pr create --fill -Bwork", "gh pr create --fill -rwill", "gh pr create --fill -H -w",
+                           "gh pr create --body '' --title --web", "gh pr create --fill --base --dry-run"])
+
+    def test_output_without_a_new_pr_is_quiet(self):
+        existing = f'a pull request for branch "work" into branch "main" already exists:\n{self.url}\n'
+        for stdout in ["", "no commits between main and work\n", f"Follows {self.url}\n", existing,
+                       existing.replace("\n", "\r\n")]:
+            with self.subTest(stdout=stdout):
+                self.assertIsNone(self.note("gh pr create --fill || true", stdout=stdout))
+        self.assertIsNone(self.guard("gh pr create --fill", response="Exit code 1"))
+
+    def test_every_new_pr_is_listed_once(self):
+        other = self.url.replace("12", "13")
+        output = self.note("gh pr create --fill; gh pr create --fill --head work",
+                           stdout=f"Creating pull request\r\n{self.url}\r\n{other}\n{self.url}\n")
+
+        self.assert_warned(output, f"Subscribe to {self.url} and {other} now")
+
+    def test_note_does_not_come_before_the_command(self):
+        self.assert_all_pass(["gh pr create --fill"])
+        self.assert_all_pass(["gh pr create --fill"], script_args=["subscribe"])
+
+    def test_other_checks_do_not_run_after_the_command(self):
+        self.assertIsNone(self.guard("sleep 500", response={"stdout": ""}))
+        self.assertIsNone(self.guard("sleep 500", error="Exit code 1"))
+
+
+@unittest.skipIf(shutil.which("node") is None, "node is not installed")
+class HookReply(CommandGuardCase):
+    def reply(self, findings):
+        script = f"require({json.dumps(os.path.join(SCRIPTS, 'command-hook.js'))})" \
+                 f".runHook('command', () => ({json.dumps(findings)}))"
+        event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}}
+        result = subprocess.run([NODE, "-e", script], input=json.dumps(event), capture_output=True, check=True,
+                                encoding="utf-8", env=self.env)
+        return json.loads(result.stdout)["hookSpecificOutput"]
+
+    def test_note_keeps_the_event_and_the_other_findings(self):
+        note = {"kind": "note", "detail": "Read the notes."}
+        self.assertEqual(self.reply([note]), {"hookEventName": "PreToolUse", "additionalContext": "Read the notes."})
+        self.assertEqual(self.slips(), [])
+
+        output = self.reply([note, {"kind": "hard", "rule": "wait", "detail": "it sleeps"}])
+        self.assert_denied(output, "wait: it sleeps")
+        self.assertEqual(output["additionalContext"], "Read the notes.")
+        self.assertEqual([slip["rule"] for slip in self.slips()], ["wait"])
+
+
 if __name__ == "__main__":
     unittest.main()

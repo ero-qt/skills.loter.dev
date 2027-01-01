@@ -1,5 +1,5 @@
-// Runs on PreToolUse before Bash, Monitor or PowerShell runs a command and denies 4 kinds of commands, also inside
-// command substitutions.
+// Runs before and after Bash, Monitor or PowerShell runs a command. Before the command, on PreToolUse, it denies 4
+// kinds of commands, also inside command substitutions.
 //
 // A command that only waits:
 // - every part of it is a sleep or does no work next to one, like `echo`, `cd` or `wait`,
@@ -22,8 +22,12 @@
 //
 // Every denial goes to slips.jsonl in the plugin data folder.
 //
-// The argument `wait`, `rebase` or `push` picks that check alone, because plugin.json has a hook for each and a command
-// that matches 2 hooks would get every finding twice. Without an argument all checks run.
+// After the command, on PostToolUse or PostToolUseFailure, it adds a note to subscribe to the PR that a `gh pr create`
+// opened, also when a later part of the command failed. It finds the PR by the URL in the output and stays quiet when
+// the output doesn't have one.
+//
+// The argument `wait`, `rebase`, `push` or `subscribe` picks that check alone, because plugin.json has a hook for each
+// and a command that matches 2 hooks would get every finding twice. Without an argument all checks of the event run.
 
 const path = require('path');
 const { BLOCK_END, commandWords, git, hard, parseCommands, readGitCall, REDIRECT, runHook, runsProgram,
@@ -48,14 +52,29 @@ const LOOP_INSTEAD = 'Wait with a loop in the background that checks until somet
     + '`until <check>; do sleep 5; done`. Its end wakes the session.';
 
 const GH_REBASES = ['pr merge', 'pr update-branch'];
-// The flags of `gh pr merge` that take a value.
-const GH_VALUE_FLAGS = ['author-email', 'body', 'body-file', 'match-head-commit', 'repo', 'subject'];
-const GH_SHORT_FLAGS = { A: 'author-email', b: 'body', F: 'body-file', h: 'help', R: 'repo', r: 'rebase',
-    t: 'subject' };
+const GH_CREATES = ['pr create', 'pr new'];
+// Each subcommand has its own short flags and its own flags that take a value (`withValue`).
+const GH_REBASE_FLAGS = {
+    withValue: ['author-email', 'body', 'body-file', 'match-head-commit', 'repo', 'subject'],
+    short: { A: 'author-email', b: 'body', F: 'body-file', h: 'help', R: 'repo', r: 'rebase', t: 'subject' },
+};
+const GH_CREATE_FLAGS = {
+    withValue: ['assignee', 'attach', 'base', 'body', 'body-file', 'head', 'label', 'milestone', 'project', 'recover',
+        'repo', 'reviewer', 'template', 'title'],
+    short: { a: 'assignee', B: 'base', b: 'body', F: 'body-file', H: 'head', h: 'help', l: 'label', m: 'milestone',
+        p: 'project', R: 'repo', r: 'reviewer', T: 'template', t: 'title', w: 'web' },
+};
+const GH_CREATE_WITHOUT_PR = ['dry-run', 'help', 'web'];
 // Matches words joined by `\0`, so a word with a whole command substitution in it doesn't count.
 const GH_REPO_ASSIGNMENT = /(?:^|\0)(?:\$env:GH_REPO\0?=\0?|GH_REPO=)([^\0]*)/i;
 const LASTING_ASSIGNMENT = /^(declare$|export$|\$env:)/i;
 const PR_URL = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+/i;
+// `gh pr create` prints the URL of the new PR on a line of its own. It prints the URL of a PR that is already there
+// after a line that ends in `already exists:`.
+const NEW_PR_URL = /(?<!already exists:\r?\n)^https?:\/\/\S+\/pull\/\d+(?=\r?$)/gm;
+// A script that captures the output of `gh pr create` can print the URL anywhere in a line.
+const CAPTURED_PR_URL = /(?<!already exists:\s*)https?:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/pull\/\d+/g;
+const POWERSHELL_VARIABLE = /^\$[\w:]+$/;
 const TRUE_VALUE = /^(1|t|true)$/i;
 const SIGNED_LOOKBACK = 50;
 const STAGES = path.join(__dirname, '..', 'references', 'stages.md');
@@ -225,7 +244,7 @@ function findWait({ event, commands, powershell }) {
 
 // Reads the positional arguments and flags of a gh command. Returns null for any other command. A flag without a value
 // is `true`. Short flags can come joined, like `-rd`.
-function readGhCall(args) {
+function readGhCall(args, { withValue, short }) {
     if (!runsProgram(args, 'gh')) {
         return null;
     }
@@ -236,13 +255,13 @@ function readGhCall(args) {
         const arg = args[index];
         const long = arg.match(/^--([^=]+)(?:=(.*))?$/s);
         if (long) {
-            const [, flag, joined = GH_VALUE_FLAGS.includes(flag) ? args[++index] : 'true'] = long;
+            const [, flag, joined = withValue.includes(flag) ? args[++index] : 'true'] = long;
             flags[flag] = joined;
         } else if (/^-[^-]/.test(arg)) {
             for (let at = 1; at < arg.length; at++) {
-                const flag = GH_SHORT_FLAGS[arg[at]] || arg[at];
+                const flag = short[arg[at]] || arg[at];
                 const joined = arg.slice(at + 1);
-                if (GH_VALUE_FLAGS.includes(flag)) {
+                if (withValue.includes(flag)) {
                     flags[flag] = joined.replace(/^=/, '') || args[++index];
                     break;
                 } else if (joined.startsWith('=')) {
@@ -309,7 +328,7 @@ function findGithubRebase({ calls }) {
         const { repo = envRepo, lasting } = readGhRepo(words, args);
         envRepo = lasting ? repo : envRepo;
 
-        const { positional, flags } = readGhCall(args) || { positional: [], flags: {} };
+        const { positional, flags } = readGhCall(args, GH_REBASE_FLAGS) || { positional: [], flags: {} };
         const subcommand = positional.slice(0, 2).join(' ');
         if (!GH_REBASES.includes(subcommand) || !TRUE_VALUE.test(flags.rebase) || flags.help) {
             continue;
@@ -445,6 +464,32 @@ function findLostSignature({ calls }) {
     return [];
 }
 
+function opensPr(args) {
+    const call = readGhCall(args, GH_CREATE_FLAGS);
+    return call !== null && GH_CREATES.includes(call.positional.slice(0, 2).join(' '))
+        && !GH_CREATE_WITHOUT_PR.some((flag) => TRUE_VALUE.test(call.flags[flag]));
+}
+
+function findNewPr({ event, calls, powershell }) {
+    const assigned = calls.filter(({ args }) => powershell && POWERSHELL_VARIABLE.test(args[0]) && args[1] === '=');
+    const captured = calls.some((call) => call.captured && opensPr(call.args))
+        || assigned.some(({ args }) => opensPr(args.slice(2)));
+    if (!captured && !calls.some(({ args }) => opensPr(args))) {
+        return [];
+    }
+
+    // A failed command has its whole output in `error`.
+    const output = event.hook_event_name === 'PostToolUseFailure' ? event.error : event.tool_response.stdout;
+    const urls = output.match(captured ? CAPTURED_PR_URL : NEW_PR_URL);
+    if (!urls) {
+        return [];
+    }
+
+    return [{ kind: 'note', detail: `Subscribe to ${[...new Set(urls)].join(' and ')} now, as a step of its own. When `
+        + 'that doesn\'t work yet, connect the repo to the session first or ask the user for what is missing. Only '
+        + `watch the checks when there is no way to subscribe. ${RULE_PLACE}` }];
+}
+
 // Makes a word of each brace in PowerShell, where `{Start-Sleep 2}` works without spaces.
 function splitBraces(command) {
     const words = command.words.flatMap((word) => word.split(/([{}])/).filter(Boolean));
@@ -456,14 +501,16 @@ function check(event) {
     const parsed = parseCommands(event.tool_input.command, powershell);
     const commands = powershell ? parsed.map(splitBraces) : parsed;
     const calls = withFolders(commands, event.cwd || process.cwd());
-    return Object.entries(CHECKS)
+    const checks = event.hook_event_name === 'PreToolUse' ? CHECKS_BEFORE : CHECKS_AFTER;
+    return Object.entries(checks)
         .filter(([name]) => !only || name === only)
         .flatMap(([, find]) => find({ event, commands, calls, powershell }));
 }
 
-const CHECKS = { wait: findWait, rebase: findGithubRebase, push: findLostSignature };
+const CHECKS_BEFORE = { wait: findWait, rebase: findGithubRebase, push: findLostSignature };
+const CHECKS_AFTER = { subscribe: findNewPr };
 const only = process.argv[2];
-const names = Object.keys(CHECKS);
+const names = Object.keys({ ...CHECKS_BEFORE, ...CHECKS_AFTER });
 if (only && !names.includes(only)) {
     console.error(`unknown check ${only}, expected ${names.join(', ')}`);
     process.exit(1);
