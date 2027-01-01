@@ -9,7 +9,7 @@ import unittest
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills", "repo-writing", "scripts",
                                       "house_style.py"))
 SIGNOFF = "Signed-off-by: Test <test@example.com>"
-KNOBS = ["trailers", "signoff", "dashes", "curly-quotes", "spelling"]
+KNOBS = ["trailers", "signoff", "dashes", "curly-quotes", "spelling", "runtime-subjects"]
 
 
 class HouseStyleTest(unittest.TestCase):
@@ -118,6 +118,27 @@ class HouseStyleTest(unittest.TestCase):
 
         self.assertIn("trailers: found on (Co-Authored-By or generated-with in 2/10 commits)", self.read_style())
 
+    def test_run_time_subjects_from_20_percent_on_are_found(self):
+        self.commit("add item", times=8)
+        self.commit("allow empty items")
+        self.commit("parser: skip empty items")
+
+        lines = self.read_style()
+
+        self.assertIn("runtime-subjects: found on (run-time verb first in 2/10 commits)", lines)
+        self.assertNotIn("runtime-subjects", lines[-1])
+
+    def test_run_time_subjects_under_20_percent_are_mixed(self):
+        self.commit("add item", times=9)
+        self.commit("allow empty items")
+
+        self.assertIn("runtime-subjects: mixed (run-time verb first in 1/10 commits)", self.read_style())
+
+    def test_run_time_verb_after_the_first_word_does_not_count(self):
+        self.commit("add item to skip empty sources", times=10)
+
+        self.assertIn("runtime-subjects: missing (run-time verb first in 0/10 commits)", self.read_style())
+
     def test_body_line_about_a_trailer_is_no_trailer(self):
         self.commit("add item", "Co-authored-by: is no longer added.\n\nThe source needs it.", times=10)
 
@@ -165,7 +186,7 @@ class HouseStyleTest(unittest.TestCase):
 
         self.assertIn("dashes: found on (prose files 1/1, lines 5, commit messages 0/0)", lines)
         self.assertIn("curly-quotes: found on (prose files 1/1, lines 5, commit messages 0/0)", lines)
-        self.assertEqual(lines[-1], "not settled by the repo: trailers, signoff, spelling")
+        self.assertEqual(lines[-1], "not settled by the repo: trailers, signoff, spelling, runtime-subjects")
 
     def test_dashes_need_5_lines_and_20_percent_of_the_files(self):
         self.track("readme.md", "An item \u2014 a source.\n" * 4)
@@ -243,6 +264,15 @@ class HouseStyleTest(unittest.TestCase):
         lines = [line for line in self.read_style() if line.startswith("says ")]
 
         self.assertEqual(lines, [f"says CLAUDE.md:{number}: {rule}" for number, rule in zip([1, 3, 4, 5], rules)])
+
+    def test_rule_lines_about_run_time_subjects_are_printed(self):
+        rules = ["Set runtime-subjects off.", "A subject never starts with a run-time verb.",
+                 "No runtime behavior in a commit message.", "What the code does at run time isn't a Subject."]
+        self.track("AGENTS.md", "\n".join([*rules, "The path is set at run time.", "Keep the subject short."]))
+
+        lines = [line for line in self.read_style() if line.startswith("says ")]
+
+        self.assertEqual(lines, [f"says AGENTS.md:{number}: {rule}" for number, rule in enumerate(rules, 1)])
 
     def test_file_with_a_merge_conflict_counts_once(self):
         self.track("agents.md", "No dashes.\n")

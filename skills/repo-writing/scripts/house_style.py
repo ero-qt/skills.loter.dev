@@ -4,8 +4,8 @@ Usage:
     python house_style.py [repo]    the repo of the current folder by default
 
 An item is `found` with its value, `mixed` or `missing`, with the counts behind it. Spelling is found `american` or
-`british`. The other 4 knobs are only ever found `on`, because a history without a line doesn't prove that the line is
-banned. A `says` line quotes a rule file, and that rule beats the counts. The last line lists the knobs that the repo
+`british`. The other 5 knobs are only ever found `on`, because a history that never uses something doesn't prove that it
+is banned. A `says` line quotes a rule file, and that rule beats the counts. The last line lists the knobs that the repo
 doesn't settle.
 """
 
@@ -45,7 +45,8 @@ NEGATION = re.compile(r"\b(no|not|never|without|optional)\b|n\Wt\b", re.I)
 KNOB_MENTION = re.compile(
     r"co-authored-by|\btrailers?\b|generated[- ]with|\battribution\b|\bsign(ed)?[- ]?offs?\b|"
     r"commit (?-i:-\w*s)|\bdash(es)?\b|\b(curly|smart|straight|typographic)[- ]quot|"
-    r"\b(british|american)\b|\bspelling\b|" + DCO.pattern, re.I)
+    r"\b(british|american)\b|\bspelling\b|\bruntime-subjects\b|"
+    r"^(?=.*\b(subjects?|commit[- ]messages?)\b).*\brun[- ]?time\b|" + DCO.pattern, re.I)
 # Matches names like "COPYING.LESSER" and "LICENSE-APACHE-2.0" too, but no source file.
 LICENSE = re.compile(r"(licen[cs]e|copying|unlicense)([-_][\w-]+(\.\d+)*|(?-i:\.[A-Z]+))?" + PROSE_ENDING, re.I)
 CHANGELOG = re.compile(r"(changelog|changes|history)" + PROSE_ENDING, re.I)
@@ -159,6 +160,12 @@ def find_spelling(texts):
     return *majority(words), count_forms(words)
 
 
+def find_run_time_subjects(commits):
+    used = sum(prose_check.starts_with_run_time_verb(commit.subject) for commit in commits)
+    state = seen_state(used, used and used >= IN_USE * len(commits))
+    return state, "on", f"run-time verb first in {used}/{len(commits)} commits"
+
+
 def subject_form(subject):
     conventional = prose_check.CONVENTIONAL.match(subject)
     prefix = prose_check.find_prefix(subject)
@@ -245,6 +252,7 @@ def main(args):
         "dashes": find_mark("dashes", commits, texts),
         "curly-quotes": find_mark("curly-quotes", commits, texts),
         "spelling": find_spelling(texts),
+        "runtime-subjects": find_run_time_subjects(commits),
     }
     brief = {
         "subject": find_subject(commits, names),
