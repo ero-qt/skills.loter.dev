@@ -49,7 +49,7 @@ Fixups and a reflow run in 1 pass, with 1 backup and 1 check, once before the PR
    Then `git branch -f <branch> HEAD` and `git switch <branch>`.
 4. `git diff backup/<branch> HEAD` prints nothing. A fold only moves hunks between commits. Any output is a mistake.
 5. `git log --format=%s <base>..HEAD` has no `fixup!` line left. Run this check before every push too.
-6. `git log --format='%G? %h %s' <base>..HEAD` shows `G` on every commit when the commits of the backup had it.
+6. `git log --format=raw <range> | grep -c '^gpgsig'` counts the signed commits of a range. When it equals `git rev-list --count <range>` for `<base>..backup/<branch>`, it has to for `<base>..HEAD` too. Don't check with `%G?`, which prints `N` for an SSH signature when no allowed signers file is set.
 
 - Run the fold as normal commands and wait for the user when signing asks for the passphrase, once per commit. Never `--no-gpg-sign`. At `autonomy: auto` with the user away and a passphrase needed, don't fold: leave the fixups, put the fold in the plan file and report it.
 - When the rebase stops on a conflict, run `git rebase --abort`. When a cherry-pick stops, run `git reset --hard` on the detached HEAD, then `git switch <branch>`: the branch didn't move. The backup is untouched either way. Show the user the commits that conflict and ask: rebuild in another order, or a commit on top as the exception.

@@ -26,7 +26,7 @@ Rules:
 
 Every writing agent ends with it: trivial work agent, Build, both Harden agents, Fix.
 
-1. Linter, formatter, then every CI command as given, whole output of each into own log file. Read log, never through `tail` or `head`. Only with `Tests: affected` in prompt: narrow commands for touched area instead of CI commands. Prose check among CI commands waits for step 4. Command started in background: wait until it ends and read its log before return.
+1. Linter, formatter, then every CI command as given, whole output of each into own log file. Read log, never through `tail` or `head`. Only with `Tests: affected` in prompt: narrow commands for touched area instead of CI commands. Prose check among CI commands waits for step 4. Run each command in foreground, timeout set to fit. No `sleep`, no command that only waits for another. End of your turn kills background commands, so split command too long for foreground. Can't split: run its part for touched area instead. Build and trivial work agent also report full command, last line `not run: over foreground limit: <command>`. `green` decided by what ran. Session that started you runs full command after last stage.
 2. Red anywhere: fix code or tests, start again at 1. Stage nothing while red.
 3. Stage by explicit path. Never `git add -A`, `git add .`, `git commit -a`.
 4. Prose check (`python3 <skills>/repo-writing/scripts/prose_check.py --staged`), only here, never while building or testing. Fix what it flags. Fix touches code, like a test name: run affected tests again. Then restage and check again until 0 hard.
@@ -134,7 +134,7 @@ Prompt names your lens:
 - `design`: design and reuse. Work through "Design", "Reuse" and "Shape" of checklist.
 - `tests`: tests prove claims, run proves tests. Work through "Claims" and "Verification" of checklist.
 - `prose`: every added comment, name, message, doc line, commit subject, by repo-writing and code-comments. Work through "Prose" of checklist.
-- `all`: every item of [review-checklist.md](review-checklist.md). Also run prose check of chain in "Every stage" (read-only) and each commit subject through its `--text` option. Each hard finding = `prose` finding.
+- `all`: every item of [review-checklist.md](review-checklist.md), then diff against each line of house brief. Also run prose check of chain in "Every stage" (read-only) and each commit subject through its `--text` option. Each hard finding = `prose` finding.
 
 Return `verdict` (1 line) and `findings`, each `severity` (`bug`, `design`, `prose` or `nit`), `location`, `finding`, `trigger` (input or line that shows it).
 

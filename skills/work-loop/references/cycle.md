@@ -10,7 +10,7 @@ Start 1 run of the plugin's workflow of the size per S, M or L commit, like `/lo
 
 Start the workflow by its name first, like `loter:commit-s` as the `name` input of the Workflow tool. When the tool doesn't find that name, pass the script's file as `scriptPath`, which is `<skills>/work-loop/workflows/<name>.js`. When the tool fails on that path because the session can't read its folder, read the file and pass its text unchanged as `script`. The args are the same each way. Never copy a workflow script into the repo you work on.
 
-A session without the Workflow tool can't run a size. Tell the user in the read-back and ask them to turn workflows on, or to let the work go by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review.
+A session without the Workflow tool can't run a size. Tell the user in the read-back and ask them to turn workflows on, or to let the work go by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review. At `autonomy: auto`, don't ask. Do the work by hand that way, and say so in the path line and in the report.
 
 The path line of the read-back has the model of each role. Rank the models by what the session tells you about them, like the model list of the agent tool or the user's notes. When you can't tell which model is the strongest, run every role on the session's own model and say so in the path line. Pass each agent its model by name. Plan and review agents are always read-only.
 
@@ -38,11 +38,19 @@ Report terse full: staged paths, last line of each command, or red + reason.
 
 Then verify, gate and record as for every commit. A red report stops the commit: show the user the reason.
 
+At `autonomy: auto` the user doesn't look at the diff before the commit, so you're its reviewer. Before you commit, read the whole staged diff yourself and check it against:
+
+- each line of the house brief
+- the subject, which follows repo-writing §4 and covers every staged path
+- the docs, also the ones outside the diff that the change made wrong
+
+Correct a wrong subject yourself. Send every other repair to the agent that did the work or to a new opus agent, then read the new diff the same way. Never start a review agent for it. Then write 1 record, like `review: 2 findings, 2 fixed`, and commit. The final report has 1 line per finding with what happened to it.
+
 ## Scope
 
 The `scope` knob picks what 1 run covers: `commit` (the default) or `pr`, the whole PR. The user can pick the other scope for 1 PR when they answer the `Go?` of the PR plan. That choice isn't written to the knobs file. The path line of the read-back shows the workflow and with it the scope.
 
-1. Write the PR plan of SKILL.md §6 as always and get its `Go?`, which also covers the local commits of the run.
+1. Write the PR plan of SKILL.md §6 as always. Its `Go?` also covers the local commits of the run.
 2. Start 1 run of the pr workflow that SKILL.md picks by the largest commit, with `commits`, the series in order, each with its `subject`.
 3. Plan returns 1 entry per commit. Build runs once per commit in order, as `build:1`, `build:2` and so on. Each Build agent writes the failing test first, then the code and the doc change of its commit, and commits it.
 4. Harden, Review and Fix run once on `<base>..HEAD`. Harden and Fix commit each repair as a fixup of the commit it repairs.
@@ -100,3 +108,5 @@ Claude Code asks before the Write and Edit tools or a shell redirect change a fi
 ## Cost
 
 `commit-l` runs up to 9 agents, `commit-m` up to 5 and `commit-s` up to 3. `pr-l` runs up to 8 agents and `pr-m` up to 5, plus 1 Build agent per commit.
+
+Keep the agents running at once to 9 or fewer, in a fan-out too. Run agents that build or test one at a time with capped parallelism. Read-only agents may run together but must not start processes.

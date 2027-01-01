@@ -23,7 +23,7 @@ node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_fi
 | Gate | yes | yes | yes | yes | yes | yes |
 | Record | yes | yes | yes | yes | yes | yes |
 
-SKILL.md picks the workflow by the size of the commit, or by the largest commit of the PR at scope `pr` ([cycle.md](cycle.md#scope)). Trivial work doesn't have a size or a workflow: 1 opus agent makes the change and the doc change and ends with the closing chain ([cycle.md](cycle.md#trivial-work)). `commit-s` doesn't have a Harden stage, so its Build agent also makes the doc change. In a pr workflow each Build agent makes the doc change of its own commit. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage that you or the user drop by choice has a smaller workflow only when that workflow is the size minus the stage: M without Harden runs `commit-s`. For every other drop, like Review at any size, Plan or Harden from L, or any stage of a pr run, do that commit by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review, and say so in the gate. Either way, write the skip record for the dropped stage yourself and say in the gate which stage and why.
+SKILL.md picks the workflow by the size of the commit, or by the largest commit of the PR at scope `pr` ([cycle.md](cycle.md#scope)). Trivial work doesn't have a size or a workflow: 1 opus agent makes the change and the doc change and ends with the closing chain ([cycle.md](cycle.md#trivial-work)). At `autonomy: auto`, you review its diff yourself and write the `review` record. `commit-s` doesn't have a Harden stage, so its Build agent also makes the doc change. In a pr workflow each Build agent makes the doc change of its own commit. Docs is the last pass of Harden. It runs unless the knob is `docs off`, because the code exists by then and the plan only listed the docs it expected to change. A stage with nothing to do starts no agent and gets only a `skip: <stage>: <reason>` record: fix without findings above `nit`, the fixup round after a clean branch review. A stage that you or the user drop by choice has a smaller workflow only when that workflow is the size minus the stage: M without Harden runs `commit-s`. For every other drop, like Review at any size, Plan or Harden from L, or any stage of a pr run, do that commit by hand under the ground rule of SKILL.md §7, with the branch review of §8 as its review, and say so in the gate. Either way, write the skip record for the dropped stage yourself and say in the gate which stage and why.
 
 ## What each stage does
 
@@ -36,7 +36,7 @@ SKILL.md picks the workflow by the size of the commit, or by the largest commit 
 | Harden | A fresh agent writes tests that try to break the change. Then a 2nd agent makes the cuts for L, the house style and the docs in 1 pass. [Brief](stage-briefs.md#harden) | `harden: +9 tests, 2 bugs fixed, 6 attacks survived; -41 lines, 3 cuts; format 0, lint 0, brief 14/14, sibling 3 files`, plus `docs: changelog +1` or `docs: none: <reason>` from the docs pass |
 | Review | Read-only agents with no chat context: 1 works through the whole checklist, or 4 split it into correctness, design and reuse, tests and prose. [Brief](stage-briefs.md#review) | `review: 7 findings, 4 above nit` |
 | Fix | Judge each finding above `nit`. Fix each real finding and rebut each wrong finding. [Brief](stage-briefs.md#fix) | `fix: 3 fixed, 1 rebutted` or `skip: fix: no findings` |
-| Driver verify | Do this yourself. The staged paths match the plan, nothing foreign is staged, CI's commands pass and the end-to-end run works on the real thing. Read each result from a file with the whole output. | `verify: <the last line of each command>` |
+| Driver verify | Do this yourself. The staged paths match the plan, nothing foreign is staged, CI's commands pass and the end-to-end run works on the real thing. After the last stage, run each command that Build or the trivial work agent reported as `not run` yourself in the background. Wait for its result, then go to the gate. Read each result from a file with the whole output. | `verify: <the last line of each command>` |
 | Gate | Show the commit in the gate shape of SKILL.md, with the nits of the review. At `autonomy: auto`, commit without asking. | `gate: approved` or `gate: auto` |
 | Record | Commit and tick the commit in the plan. | `commit: a1b2c3d` |
 
@@ -54,20 +54,25 @@ The slice plan lets the branch review of SKILL.md find what a review of 1 commit
 
 ## A stretch on auto
 
-`autonomy: auto` skips the commit gate. The review itself still runs. Everything else stays: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
+SKILL.md lists what `autonomy: auto` skips, under Gates and under Permissions. The review itself still runs. The other work rules stay: the commit style, staging by path, the end-to-end check and the CI watch. Never push the default branch.
 
 - The permissions and safety rules of SKILL.md still apply: no downloads, installs, deletes, force pushes or posts in the user's name without a yes.
 - A design fork, an unreadable failure or a reserved decision stops only that item. Write it in the plan file for the user and go on with independent work. A public API break counts as a design fork.
 - Rebasing your own unpushed commits onto a branch a maintainer updated is fine, since the push stays a fast-forward.
 - When signing needs a passphrase and the user is away, commit nothing more and report it.
-- Watch CI for up to 30 minutes. Still pending after that: report it as pending.
-- End the stretch with one report: what was done and pushed, what waits and why, then one question tool call with every queued decision.
+- Watch CI for up to 30 minutes. When you're subscribed to the PR, also schedule 1 check-in at 30 minutes, in case no event comes. Otherwise run `gh pr checks <N> --watch` in the background with a timeout of 30 minutes. Report what is still pending then as pending.
+- End the stretch with one report: the PR plan, what was done and pushed, what waits and why, then one question tool call with every queued decision.
 - The stretch is the task or the list the user named with `auto on`, plus the branches that work creates. A hook ends it at a resumed session and at the first prompt whose folder is in another repo. The hook can't see work in another repo through `git -C` or absolute paths, a branch you didn't create or a new task. Each of those ends the stretch too: say `auto ended` and gate again.
 
 ## Push and after the PR
 
 - At `trailers: off`, `git log --format=%B <base>..HEAD | grep -ci co-authored-by` must print `0` before a push.
-- Rebase only the PR the user points at, and only when it conflicts.
+- Right after opening a PR, subscribe to its activity as a step of its own when the session has a tool for that, like `subscribe_pr_activity`. Load the tool first when it isn't loaded yet. CI results, reviews and the merge then wake the session. Without such a tool, start `gh pr checks <N> --watch` in the background right away, or schedule 1 check-in for the time CI should be done. Never poll in a loop. Unsubscribe after the merge.
+- After every merge in a repo the user owns, rebase their other open branches onto the updated default branch, also when nothing conflicts. Bring it up yourself. Rebase unpushed branches right away. Pushed ones need a force push, so ask 1 `Go?` for all of them before you rebase. At `autonomy: auto`, queue the whole rebase of the pushed ones for the report.
+- In someone else's repo, like for a PR from a fork, rebase only the PR the user points at or one that conflicts. A force push there reruns CI and can dismiss approvals.
+- Don't rewrite someone else's branch or commits a maintainer pushed unless the user asks.
+- Rebase locally with `git rebase <default branch>`, so every commit gets signed again. A branch stacked on the merged one takes `git rebase --onto <default branch> <old tip of the merged branch>`, because a squash or rebase merge gave those commits new hashes. Count the signed commits before and after (step 6 of [reflow.md](reflow.md#fold)). Push with `--force-with-lease` only when none is missing.
+- In a repo with signed commits, never rebase through GitHub, neither to update a branch nor to merge it, because GitHub drops the signatures. A squash merge drops them too, so say that when the user picks one.
 - Re-requesting a review through the API often fails on repos the user doesn't own. Give the PR link and the click: Reviewers, the ↻ button next to the reviewer's name.
 
 ## Changelog and releases
@@ -78,8 +83,9 @@ The slice plan lets the branch review of SKILL.md find what a review of 1 commit
 
 ## Running tests and builds
 
-- Never pipe a test, build or sweep run through `grep`, `head` or `tail`. Redirect the whole run to a log file in the scratchpad, then read the file: `cargo test --offline > "$SP/test-<what>.log" 2>&1; echo "exit $?"`.
-- Never start a run while another run of the same project is alive. Never edit or build a project while its run is in flight.
+- The log file of a run goes in the scratchpad. It takes the place of a pipe through `grep` too: `cargo test --offline > "$SP/test-<what>.log" 2>&1; echo "exit $?"`.
+- The foreground limit is 10 minutes in Claude Code. Set a timeout that fits the run. Start a longer run in the background, then go on with other work or end the turn, because its end wakes the session. The only `sleep` that's fine is a short pause before you check a server that just started.
+- Never edit or build a project while its run is in flight.
 - Never rerun the full suite after a narrow fix that the narrow run already verified. Never retry a long command unchanged. Change something or report.
 - Reuse finished artifacts and measurements instead of rebuilding them.
 - Rebuild outdated build output in full. Don't patch it.
