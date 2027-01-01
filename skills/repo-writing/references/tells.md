@@ -29,7 +29,7 @@ A tell is a habit of generated text that shows up more often than a person would
 
 Tells change with each model generation, so the word lists stay short and most rows are about how a sentence or paragraph is built.
 
-The Check column lists the rules of `scripts/prose_check.py` and the Vale rules in `vale/styles/Tells` that flag a row. The names of the Vale rules start with `Tells.`. `prose_check.py --explain "<rule>"` prints the row for a rule. "reader" means only a person catches it. The rules for dashes, trailers, sign-offs, curly quotes and British spelling only run when their knob turns them on (see the Knobs section of `<skills>/work-ethic/SKILL.md`).
+The Check column lists the rules of `scripts/prose_check.py` and the Vale rules in `vale/styles/Tells` that flag a row. The names of the Vale rules start with `Tells.`. `prose_check.py --explain "<rule>"` prints the row for a rule. "reader" means only a person catches it. The rules for dashes, trailers, sign-offs, curly quotes, British spelling and run-time verbs in subjects only run when their knob turns them on (see the Knobs section of `<skills>/work-ethic/SKILL.md`).
 
 ## Word
 
@@ -114,6 +114,7 @@ The Check column lists the rules of `scripts/prose_check.py` and the Vale rules 
 | A sentence in a column of commands | 1 cell explains while its neighbors are commands. | a full sentence in the Command column | a short pointer in the cell and a table of its own for the details | reader |
 | Long table cell | A paragraph in a cell makes the whole row hard to scan. | a cell of 40 words that explains a whole option | a few words in the cell and the details in a paragraph under the table | `long table cell` |
 | The end state instead of the change | A PR line describes how things are afterward or what it needs. A PR changes something. | "`parse` becomes the only entry point.", "Depends on the new resolver." | "Removes the other 2 entry points.", "Replaces the alias with the resolver." | reader |
+| Run-time verb in a commit subject | Somebody who scans the log looks for what changed in the repo. A run-time verb describes how the program behaves and leaves out what the commit did to get there. | `make the parser fail on an empty file` | `add empty file check to the parser` | `subject with a run-time verb` |
 | Composed, not typed | It reads like a paragraph of a paper: every sentence complete and balanced, each change followed by what it leads to. A person who did the work types it in a minute. | "Adds a retry for failed uploads, which improves reliability on flaky networks. The delay doubles each time, ensuring the server isn't flooded." | "Uploads died on the first timeout. Retries 3 times now, waiting 1, 2 and 4 seconds." | reader |
 | Narrated results | Numbers told in sentences make the reader collect them. A table or the pasted output shows them at once. | "Cold start went from 1.8 s to 0.6 s and warm start went from 0.9 s to 0.3 s, while memory dropped from 210 MB to 140 MB." | a markdown table with a row per number, or the tool output in a code block | reader |
 | What the checks show anyway | The reviewer sees CI and test status on the PR page. | "CI is green and all 214 tests pass.", "Lint passes." | delete it, keep a manual check or a measurement the PR doesn't show | reader |

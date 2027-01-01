@@ -17,7 +17,7 @@ Can't read the repo '.' because git failed: fatal: not a git repository (or any 
 `knobs.js show` prints:
 
 ```text
-knobs: terse full, gated, trailers off, signoff off, dashes off, curly-quotes off, spelling american
+knobs: terse full, gated, trailers off, signoff off, dashes off, curly-quotes off, spelling american, runtime-subjects off
 ```
 
 Set it up and plan the first commits.

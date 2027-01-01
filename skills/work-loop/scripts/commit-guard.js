@@ -4,7 +4,8 @@
 // - the prose check finds a hard rule broken in the staged lines or the message,
 // - a staged path is one that must never be staged,
 // - at docs on, source changed without a doc change and the ledger doesn't have a reason for that.
-// At docs repo the docs finding only warns Claude. Prose findings in staged text that the ledger keeps also warn.
+// At docs repo the docs finding only warns Claude. Prose findings in staged text that the ledger keeps and a run-time
+// verb at the start of the commit subject also warn.
 // Every finding goes to slips.jsonl in the plugin data folder.
 // A clean commit gets no output and goes through the normal permission prompt.
 
@@ -20,15 +21,24 @@ const COMMIT_VALUE_FLAGS = ['author', 'cleanup', 'date', 'file', 'fixup', 'messa
     'reuse-message', 'squash', 'template', 'trailer'];
 const GIT_VALUE_OPTIONS = ['-c', '--config-env', '--git-dir', '--namespace'];
 const NEVER_STAGE = ['.env', '.claude/settings.local.json'];
+const HEREDOC = /<<-?\s*(['"]?)([\w.-]+)\1/;
+const HEREDOC_START = new RegExp(`^${HEREDOC.source}`);
+// The parser leaves `-m "$(cat <<'EOF'` in the message, which would hide the subject on the next line.
+const CAT_HEREDOC_LINE = new RegExp(`^\\$\\(\\s*cat\\s*${HEREDOC.source}[^\\S\\n]*\\n`);
+const LINE_BREAKS = { n: '\n', r: '\r' };
+const ANSI_C_ESCAPES = { ...LINE_BREAKS, t: '\t', '\\': '\\', '\'': '\'', '"': '"' };
 const LEDGER_SCRIPT = path.join(__dirname, 'ledger.js');
-const POWERSHELL_LINE_BREAKS = { n: '\n', r: '\r' };
 const PREFIX_WORDS = ['!', '{', 'command', 'do', 'elif', 'else', 'exec', 'if', 'nohup', 'then', 'time', 'until',
     'while'];
 const PROSE_CHECK = path.join(__dirname, '..', '..', 'repo-writing', 'scripts', 'prose_check.py');
+// Matches the first kind in the line, because the text that a finding quotes can have `:1: hard: ` in it too.
+const PROSE_FINDING = /^.*?:\d+: (hard|warn|check): /;
+// The finding kinds of prose_check.py that the guard reports, with the guard's own kind for each.
+const PROSE_KINDS = { hard: 'hard', warn: 'soft' };
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 const STAGING_SUBCOMMANDS = ['add', 'mv', 'rm', 'stage'];
-// The lines a commit message can't have when their knob is off. A line can also start after an escaped line break
-// that the parser leaves as it is: the `\n` of `$'...'` or `printf`, or a backtick and `n` in PowerShell.
+// The lines a commit message can't have when their knob is off. A line can also start after a line break that is
+// still escaped, in a `printf` or in a whole command: `\n`, or a backtick and `n` in PowerShell.
 const TRAILERS = [
     { knob: 'trailers', line: 'a Co-Authored-By line', pattern: /(^|[\\`]n)\s*co-authored-by:/im },
     { knob: 'trailers', line: 'a generated-with line', pattern: /generated with \[?claude|\u{1F916}/iu },
@@ -63,7 +73,7 @@ function parseCommands(text, powershell) {
         word = (word || '') + value;
     };
     const appendEscaped = (char) => {
-        append((powershell && POWERSHELL_LINE_BREAKS[char]) || char);
+        append((powershell && LINE_BREAKS[char]) || char);
     };
     const endWord = () => {
         if (word !== null) {
@@ -120,7 +130,7 @@ function parseCommands(text, powershell) {
             i++;
         } else if (!powershell && text.startsWith('<<', i)) {
             endWord();
-            const match = text.slice(i).match(/^<<-?\s*(['"]?)([\w.-]+)\1/);
+            const match = text.slice(i).match(HEREDOC_START);
             if (match) {
                 pendingHeredocs.push(match[2]);
                 i += match[0].length;
@@ -133,6 +143,18 @@ function parseCommands(text, powershell) {
             const end = close ? start + close.index : text.length;
             append(text.slice(start, end));
             i = close ? end + close[0].length : text.length;
+        } else if (!powershell && text.startsWith("$'", i)) {
+            i += 2;
+            while (i < text.length && text[i] !== "'") {
+                if (text[i] === '\\') {
+                    append(ANSI_C_ESCAPES[text[i + 1]] || text.slice(i, i + 2));
+                    i += 2;
+                } else {
+                    append(text[i++]);
+                }
+            }
+            append('');
+            i++;
         } else if (char === "'") {
             i++;
             while (i < text.length) {
@@ -357,7 +379,8 @@ function readNeverStage(workLoopDir) {
     return NEVER_STAGE.concat(lines.map((line) => line.trim()).filter((line) => line && !line.startsWith('#')));
 }
 
-// Runs prose_check.py and returns its hard findings. Returns an empty list when Python or the script is missing.
+// Runs prose_check.py and returns the kind and the line of each finding that the guard reports. Returns an empty list
+// when Python or the script is missing.
 function proseCheck(dir, args, where) {
     if (!fs.existsSync(PROSE_CHECK)) {
         return [];
@@ -370,8 +393,9 @@ function proseCheck(dir, args, where) {
     }
 
     return result.stdout.split(/\r?\n/)
-        .filter((line) => /:\d+: hard: /.test(line))
-        .map((line) => (where ? line.replace(/^<text>/, where) : line));
+        .map((line) => ({ kind: PROSE_KINDS[(line.match(PROSE_FINDING) || [])[1]], line }))
+        .filter(({ kind }) => kind)
+        .map(({ kind, line }) => ({ kind, detail: where ? line.replace(/^<text>/, where) : line }));
 }
 
 // True when the ledger has a record like `docs: none: <reason>` for the commit in progress.
@@ -427,15 +451,18 @@ function check(event) {
     const stagedProse = proseCheck(dir, ['--staged']);
     const hint = keep ? undefined : 'When the staged text belongs to someone else and has to stay, record why: '
         + `node "${LEDGER_SCRIPT}" add prose "keep: <reason>"`;
-    for (const line of stagedProse) {
-        findings.push({ rule: 'prose check', kind: keep ? 'soft' : 'hard', detail: line, hint });
+    for (const { kind, detail } of stagedProse) {
+        findings.push({ rule: 'prose check', kind: keep ? 'soft' : kind, detail, hint });
     }
 
     // The check above already reports the trailer and sign-off lines of the message, so those rules of the prose check
     // are left out.
-    const messageProse = message.trim() ? proseCheck(dir, ['--text', message], 'message') : [];
-    for (const line of messageProse.filter((item) => !/^message:\d+: hard: (trailer|sign-off):/.test(item))) {
-        findings.push(hard('prose check', line));
+    const text = message.replace(CAT_HEREDOC_LINE, '');
+    const messageProse = text.trim() ? proseCheck(dir, ['--text', text], 'message') : [];
+    for (const { kind, detail } of messageProse) {
+        if (!/^message:\d+: hard: (trailer|sign-off):/.test(detail)) {
+            findings.push({ rule: 'prose check', kind, detail });
+        }
     }
 
     const staged = (git(dir, 'diff', '--cached', '--name-only', '-z') || '').split('\0').filter(Boolean);

@@ -41,12 +41,14 @@ PHRASES = [
     ("dashes off", "dashes", "off"),
     ("curly-quotes on", "curly-quotes", "on"),
     ("spelling british", "spelling", "british"),
+    ("runtime-subjects off", "runtime-subjects", "off"),
     ("review-model big-model low", "review-model", "big-model low"),
     ("work-model mid-model high", "work-model", "mid-model high"),
 ]
 
 STYLE_KNOBS = {"trailers": ["on", "off"], "signoff": ["on", "off"], "dashes": ["on", "off"],
-               "curly-quotes": ["on", "off"], "spelling": ["american", "british"]}
+               "curly-quotes": ["on", "off"], "spelling": ["american", "british"],
+               "runtime-subjects": ["on", "off"]}
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
@@ -640,15 +642,15 @@ class KnobTables(KnobsCase):
                     self.prompt(phrase)
                     self.assertEqual(json.loads(self.show("--json", "--session", "one"))[knob], value)
 
-    # The text under the table calls the knobs without a default "the last 5 knobs".
+    # The text under the table calls the knobs without a default "the last 6 knobs".
     def test_work_ethic_table_lists_every_knob_and_ends_with_the_style_knobs(self):
         rows = table_rows(os.path.join(SKILLS, "work-ethic", "SKILL.md"), "Knobs")
         names = [name for row in rows for name in code_spans(row[0])]
         listed = self.run_script("set", "colour", "blue").stderr.strip().split("Knobs: ", 1)[1].rstrip(".")
 
         self.assertEqual(names, listed.split(", "))
-        self.assertEqual([name for name in names if name not in json.loads(self.show("--json"))], names[-5:])
-        self.assertEqual({code_spans(row[0])[0]: code_spans(row[1]) for row in rows[-5:]},
+        self.assertEqual([name for name in names if name not in json.loads(self.show("--json"))], names[-6:])
+        self.assertEqual({code_spans(row[0])[0]: code_spans(row[1]) for row in rows[-6:]},
                          {name: [f"{name} {value}" for value in values] for name, values in STYLE_KNOBS.items()})
 
     def test_defaults_match_the_work_loop_and_terse_tables(self):

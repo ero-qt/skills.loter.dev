@@ -57,7 +57,7 @@ Defaults when the house doesn't have a stronger convention:
 - Branch: `<kind>/<thing>` (`feat/vale-rules`, `fix/empty-config`, `docs/readme`, `chore/ci-pins`), or `issue-<number>` when the work has an issue.
 - Subject only. No body, no issue reference. Only a line that §3 allows may follow the subject.
 - Lowercase like a comment, with names, acronyms and code names in their own case. Imperative, no articles (`add tick provider`, not `add a tick provider`).
-- The subject says what the commit does to the repo, with a verb a diff can show: add, remove, fix, rename, move, split, replace, bump, rework. Never what the code does at run time (`add definition route for generic field counts`, not `resolve generic field counts through definitions`). Check the first word of every subject against this before showing it.
+- The subject says what the commit does to the repo, with a verb a diff can show: add, remove, fix, rename, move, split, replace, bump, rework. Never what the code does at run time (`add definition route for generic field counts`, not `resolve generic field counts through definitions`), except at `runtime-subjects on`, or when that knob isn't set and the repo's subjects do it. Check the first word of every subject against this before showing it.
 - The code's exact names are fine, even when they push the subject a little past 50 characters. No add-on clauses ("and prove it does").
 - Casing and prefixes follow the repo (§1).
 
@@ -142,9 +142,9 @@ Paths like `<skills>/repo-writing/scripts/prose_check.py` start at the folder th
    python3 <skills>/repo-writing/scripts/prose_check.py draft.md
    ```
 
-   Use `--staged` to check the added lines of the staged diff (commit subjects are checked with `--text "<subject>"`). The last lines give the tells per 100 words for each file. Above 1 per 100, read the whole text again and rewrite the sentences, not just the flagged words. `--explain "<rule>"` prints why a rule flags a sentence and how to fix it. Dashes, curly quotes, trailers, sign-offs and British spelling are only flagged when their knob turns them on (`<skills>/work-ethic/SKILL.md`), so check them by eye otherwise.
+   Use `--staged` to check the added lines of the staged diff (commit subjects are checked with `--text "<subject>"`). The last lines give the tells per 100 words for each file. Above 1 per 100, read the whole text again and rewrite the sentences, not just the flagged words. `--explain "<rule>"` prints why a rule flags a sentence and how to fix it. Dashes, curly quotes, trailers, sign-offs, British spelling and run-time verbs in subjects are only flagged when their knob turns them on (`<skills>/work-ethic/SKILL.md`), so check them by eye otherwise.
 
-   The full check needs [Vale](https://vale.sh). `prose_check.py` runs it with the rules in `<skills>/repo-writing/vale`. When Vale is missing or fails, the check prints only the hard findings and exits with 2, with the reason on stderr. For a missing Vale that line also has the install command. Show the user that line.
+   The full check needs [Vale](https://vale.sh). `prose_check.py` runs it with the rules in `<skills>/repo-writing/vale`. When Vale is missing or fails, the check prints only the `hard` and `warn` findings, then exits with 2, with the reason on stderr. For a missing Vale that line also has the install command. Show the user that line.
 
    For markdown files of the repo, markdownlint checks the layout and lychee checks the links when they're installed: `npx --no markdownlint-cli2@0.24.2 --config <skills>/repo-writing/.markdownlint.jsonc <file>` and `lychee <file>` (0.24.2). Never download or install them on your own, and don't run lychee on a draft with private links.
 2. Run the 3 tests from the top of [references/tells.md](references/tells.md): read the draft aloud, cover each sentence to see if anything is lost, and ask whether each sentence would be here if this were the only thing done today. Also look for a pronoun with no noun in its sentence, a verb with no written object and a run of sentences with the same shape. Rewrite each one as a whole sentence.

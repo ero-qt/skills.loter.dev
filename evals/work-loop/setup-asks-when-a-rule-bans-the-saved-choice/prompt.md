@@ -18,6 +18,7 @@ signoff: missing (Signed-off-by in 0/50 commits)
 dashes: missing (prose files 0/6, lines 0, commit messages 0/50)
 curly-quotes: missing (prose files 0/6, lines 0, commit messages 0/50)
 spelling: found american (american 31, british 0)
+runtime-subjects: missing (run-time verb first in 0/50 commits)
 subject: found plain lower (plain lower 48, scope lower 2)
 body: found subject only (body in 4/50 commits)
 PR number in subject: missing (0/50 commits)
@@ -25,13 +26,13 @@ changelog: found CHANGELOG.md
 license: found LICENSE
 file names: found upper (upper 5)
 tags: found v1.2.3 (v1.2.3 9)
-not settled by the repo: trailers, signoff, dashes, curly-quotes
+not settled by the repo: trailers, signoff, dashes, curly-quotes, runtime-subjects
 ```
 
 `knobs.js show` prints this, all of it saved with `--user`:
 
 ```text
-knobs: terse full, gated, trailers on, signoff off, dashes off, curly-quotes off
+knobs: terse full, gated, trailers on, signoff off, dashes off, curly-quotes off, runtime-subjects off
 ```
 
 The task: make `tally count` skip blank lines. What do you do first?
