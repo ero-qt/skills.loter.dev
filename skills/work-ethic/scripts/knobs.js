@@ -10,7 +10,8 @@
 //                                             The first prompt in another repo ends auto mode and
 //                                             prints the knobs. Any other prompt prints nothing
 //     node knobs.js session                   SessionStart hook: prints the full terse rules and the knobs.
-//                                             After a compaction it also prints what to reload. After a
+//                                             After a compaction it also prints the skills to reload
+//                                             and the path of work-loop's cycle.md. After a
 //                                             compaction, a resume or a fork it prints the house brief
 //                                             and the newest ledger record. Auto mode ends at any session
 //                                             start but a compaction. The hook also exports the data
@@ -54,6 +55,7 @@ const KNOBS = {
 };
 const ALWAYS_SHOWN = ['terse', 'autonomy'];
 const RELOAD_ORDER = ['terse-replies', 'repo-writing', 'code-comments', 'work-loop'];
+const CYCLE_PATH = path.join(__dirname, '../../work-loop/references/cycle.md');
 
 function defaults() {
     return Object.fromEntries(Object.entries(KNOBS)
@@ -312,7 +314,7 @@ function runSession(context, event) {
     const knobs = readKnobs(context);
     const lines = [reminder(knobs.terse), knobLine(knobs)];
     if (event.source === 'compact') {
-        lines.push(`reload: ${RELOAD_ORDER.join(', ')}`);
+        lines.push(`reload: ${RELOAD_ORDER.join(', ')}, then read ${CYCLE_PATH}`);
     }
     if (['compact', 'resume', 'fork'].includes(event.source)) {
         lines.push(...resumeLines(context.cwd));

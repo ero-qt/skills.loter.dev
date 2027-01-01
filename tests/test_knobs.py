@@ -473,6 +473,13 @@ class TerseReminder(KnobsCase):
         self.assertIn("house.md", text)
         self.assertIn("build: parser test fails", text)
 
+    def test_cycle_is_reloaded_after_a_compaction(self):
+        cycle = os.path.join(SKILLS, "work-loop", "references", "cycle.md")
+
+        self.assertTrue(os.path.isfile(cycle))
+        self.assertIn(f"reload: terse-replies, repo-writing, code-comments, work-loop, then read {cycle}",
+                      self.session("compact").splitlines())
+
     # The record may be from a commit finished long ago, so the line starts with the commit it belongs to.
     def test_compaction_names_the_commit_of_the_last_record(self):
         subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
