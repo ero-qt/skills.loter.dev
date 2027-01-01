@@ -1,4 +1,4 @@
-// Runs on PreToolUse before Bash, Monitor or PowerShell runs a command and denies 2 kinds of commands, also inside
+// Runs on PreToolUse before Bash, Monitor or PowerShell runs a command and denies 3 kinds of commands, also inside
 // command substitutions.
 //
 // A command that only waits:
@@ -12,13 +12,17 @@
 // A `gh pr merge --rebase` or `gh pr update-branch --rebase` in a repo with signed commits, because GitHub rewrites the
 // commits without their signatures. It passes when the command is for a repo that isn't a remote of its folder.
 //
+// A `git push` in a repo with signed commits when a commit by the user in that push doesn't have a signature, because a
+// rebase can lose the signatures. It passes when it can't be read, when an earlier git command in the same line changes
+// what gets pushed or when the repo doesn't have any remote branches yet.
+//
 // Every denial goes to slips.jsonl in the plugin data folder.
 //
-// The argument `wait` or `rebase` picks that check alone, because plugin.json has a hook for each and a command that
-// matches both hooks would get every finding twice. Without an argument both checks run.
+// The argument `wait`, `rebase` or `push` picks that check alone, because plugin.json has a hook for each and a command
+// that matches 2 hooks would get every finding twice. Without an argument all checks run.
 
 const path = require('path');
-const { BLOCK_END, commandWords, git, hard, parseCommands, runHook, runsProgram,
+const { BLOCK_END, commandWords, git, hard, parseCommands, readGitCall, REDIRECT, runHook, runsProgram,
     withFolders } = require('./command-hook');
 
 const LONGEST_PAUSE_SECONDS = 30;
@@ -51,8 +55,18 @@ const PR_URL = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+/i;
 const TRUE_VALUE = /^(1|t|true)$/i;
 const SIGNED_LOOKBACK = 50;
 const STAGES = path.join(__dirname, '..', 'references', 'stages.md');
-const REBASE_INSTEAD = 'Rebase locally and push with `--force-with-lease`, or merge with `--merge`. The rule is under '
-    + `"Push and after the PR" in ${STAGES}`;
+const RULE_PLACE = `The rule is under "Push and after the PR" in ${STAGES}`;
+const REBASE_INSTEAD = 'Rebase locally and push with `--force-with-lease`, or merge with `--merge`. '
+    + RULE_PLACE;
+
+const PUSH_VALUE_OPTIONS = ['--exec', '--push-option', '--receive-pack', '--recurse-submodules', '--repo'];
+const PUSH_OPTIONS = [...PUSH_VALUE_OPTIONS, '--all', '--branches', '--delete', '--dry-run', '--tags'];
+// Short options can come joined, like `-fu`. The text after an `o` is the value of `-o`.
+const PUSH_WITHOUT_COMMITS = /^(--delete|--dry-run|--help|-[^-o]*[dhn].*)$/;
+const BRANCH_CHANGES = ['checkout', 'filter-branch', 'pull', 'rebase', 'reset', 'switch', 'update-ref'];
+const LISTED_COMMITS = 3;
+const SIGN_AGAIN = 'Sign them again with `git rebase --force-rebase -S <base>`, then push. `<base>` is the branch that '
+    + 'theirs starts from, like `origin/main`. The remote copy of a rebased branch is the wrong base. ' + RULE_PLACE;
 
 // Adds up the arguments of GNU sleep. Returns 0 when one of them can't be read, like a variable.
 function bashSleepSeconds(args) {
@@ -246,6 +260,20 @@ function isRemote(dir, repo) {
     return remotes.some((line) => repoName(line.split(/\s+/)[1]) === repoName(repo));
 }
 
+// Returns the raw commits that have the user as their `role`, which is `author` or `committer`. Returns an empty text
+// when git can't read them.
+function userCommits(dir, role, ...revisions) {
+    const email = (git(dir, 'config', 'user.email') || '').trim();
+    return (email && git(dir, 'rev-list', '--format=raw', '--abbrev-commit', '--fixed-strings', '--regexp-ignore-case',
+        `--${role}=<${email}>`, ...revisions, '--')) || '';
+}
+
+// Looks for the raw header because `%G?` prints `N` without an allowed signers file. A `gpgsig` in the message doesn't
+// match because the raw format indents the message.
+function hasSignature(rawCommits) {
+    return rawCommits.includes('\ngpgsig');
+}
+
 // True when git is set to sign commits in the repo or the user signed 1 of the newest commits. Anything git can't
 // read counts as not signed.
 function isSignedRepo(dir) {
@@ -253,17 +281,8 @@ function isSignedRepo(dir) {
         return true;
     }
 
-    const email = (git(dir, 'config', 'user.email') || '').trim();
-    if (!email) {
-        return false;
-    }
-
     // Filters by committer because GitHub signs the merges made on its site with the user as the author.
-    const commits = git(dir, 'rev-list', '--format=raw', '--fixed-strings', '--regexp-ignore-case',
-        `--max-count=${SIGNED_LOOKBACK}`, `--committer=<${email}>`, 'HEAD', '--');
-    // Looks for the raw header because `%G?` prints `N` without an allowed signers file. A `gpgsig` in the message
-    // doesn't match because the raw format indents the message.
-    return (commits || '').includes('\ngpgsig');
+    return hasSignature(userCommits(dir, 'committer', `--max-count=${SIGNED_LOOKBACK}`, 'HEAD'));
 }
 
 // Returns the value that a command gives GH_REPO, or undefined. `lasting` is true when the next commands get it too.
@@ -297,6 +316,103 @@ function findGithubRebase({ calls }) {
     return [];
 }
 
+// Returns the full name of a long option because git takes any unique start of it, like `--dry`.
+function fullPushOption(word) {
+    return (word.length > 2 && PUSH_OPTIONS.find((option) => option.startsWith(word))) || word;
+}
+
+// Returns the revisions whose commits a `git push` with these arguments sends, as arguments for `git rev-list`. Leaves
+// out tags, deletes and anything git can't find.
+function pushedRevisions(dir, args) {
+    const positional = [];
+    const options = [];
+    const end = args.findIndex((arg) => REDIRECT.test(arg));
+    const words = end < 0 ? args : args.slice(0, end);
+    for (let index = 0; index < words.length; index++) {
+        const word = fullPushOption(words[index]);
+        if (!word.startsWith('-')) {
+            positional.push(word);
+            continue;
+        }
+
+        options.push(word);
+        if (PUSH_VALUE_OPTIONS.includes(word) || /^-[^-o]*o$/.test(word)) {
+            index++;
+        }
+    }
+
+    if (options.some((option) => PUSH_WITHOUT_COMMITS.test(option))) {
+        return [];
+    }
+    if (options.includes('--all') || options.includes('--branches')) {
+        return ['--branches'];
+    }
+
+    const refspecs = positional.slice(1);
+    if (!refspecs.length) {
+        return options.includes('--tags') ? [] : ['HEAD'];
+    }
+
+    return refspecs
+        .filter((refspec, index) => refspec !== 'tag' && refspecs[index - 1] !== 'tag')
+        .map((refspec) => refspec.replace(/^\+/, '').split(':'))
+        .filter(([source, target = '']) => source && !target.startsWith('refs/tags/'))
+        .map(([source]) => source)
+        .filter((source) => {
+            const ref = git(dir, 'rev-parse', '--symbolic-full-name', source);
+            return ref !== null && !ref.startsWith('refs/tags/');
+        });
+}
+
+// Returns the short hash and subject of each commit by the user that a push would send without a signature. Without a
+// remote branch nothing was pushed yet, so nothing was lost.
+function findUnsignedCommits(dir, revisions) {
+    if (!revisions.length || !git(dir, 'for-each-ref', '--count=1', 'refs/remotes')) {
+        return [];
+    }
+
+    // Filters by author because a rebase makes the user the committer of other people's commits too.
+    const commits = userCommits(dir, 'author', ...revisions, '--not', '--remotes');
+    // The raw format indents the message, so only a new commit starts with `commit`.
+    return commits.split(/(?:^|\n)commit /).slice(1)
+        .map((commit) => {
+            const headerEnd = commit.indexOf('\n\n');
+            const [subject] = commit.slice(headerEnd + 2).trim().split('\n');
+            return { header: commit.slice(0, headerEnd), title: `${commit.split('\n')[0]} ${subject}` };
+        })
+        .filter(({ header }) => !hasSignature(header))
+        .map(({ title }) => title);
+}
+
+function findLostSignature({ calls }) {
+    for (const { args, dir } of calls) {
+        const call = readGitCall(args, dir);
+        if (!call) {
+            continue;
+        }
+
+        // The branch still has its old commits while the hook runs.
+        if (BRANCH_CHANGES.includes(call.subcommand)
+            || (call.subcommand === 'commit' && call.args.includes('--amend'))) {
+            return [];
+        }
+        if (call.subcommand !== 'push') {
+            continue;
+        }
+
+        const unsigned = findUnsignedCommits(call.dir, pushedRevisions(call.dir, call.args));
+        if (unsigned.length && isSignedRepo(call.dir)) {
+            const listed = unsigned.slice(0, LISTED_COMMITS).map((title) => `\`${title}\``).join(', ');
+            const more = unsigned.length > LISTED_COMMITS ? ` and ${unsigned.length - LISTED_COMMITS} more` : '';
+            const count = unsigned.length === 1 ? '1 of your commits in this push doesn\'t have a signature'
+                : `${unsigned.length} of your commits in this push don't have a signature`;
+            return [hard('lost signature', `${count}: ${listed}${more}`, SIGN_AGAIN)];
+        }
+    }
+
+    return [];
+}
+
 // Makes a word of each brace in PowerShell, where `{Start-Sleep 2}` works without spaces.
 function splitBraces(command) {
     const words = command.words.flatMap((word) => word.split(/([{}])/).filter(Boolean));
@@ -313,7 +429,7 @@ function check(event) {
         .flatMap(([, find]) => find({ event, commands, calls, powershell }));
 }
 
-const CHECKS = { wait: findWait, rebase: findGithubRebase };
+const CHECKS = { wait: findWait, rebase: findGithubRebase, push: findLostSignature };
 const only = process.argv[2];
 const names = Object.keys(CHECKS);
 if (only && !names.includes(only)) {

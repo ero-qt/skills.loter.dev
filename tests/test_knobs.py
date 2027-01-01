@@ -679,6 +679,8 @@ class PluginHooks(unittest.TestCase):
                           ("Bash|Monitor", "Bash(sleep *)", "command-guard.js wait"),
                           # Without a space before the `*`, the pattern matches `gh.exe` too.
                           ("Bash|Monitor", "Bash(gh*)", "command-guard.js rebase"),
+                          # `Bash(git push*)` doesn't match `git -C <folder> push`.
+                          ("Bash|Monitor", "Bash(git *)", "command-guard.js push"),
                           ("PowerShell", "PowerShell(git *)", "commit-guard.js"),
                           ("PowerShell", None, "command-guard.js")])
         for event, groups in hooks.items():

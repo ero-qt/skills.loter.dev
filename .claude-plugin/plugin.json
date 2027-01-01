@@ -70,6 +70,11 @@
             "type": "command",
             "if": "Bash(gh*)",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/work-loop/scripts/command-guard.js\" rebase"
+          },
+          {
+            "type": "command",
+            "if": "Bash(git *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/work-loop/scripts/command-guard.js\" push"
           }
         ]
       },

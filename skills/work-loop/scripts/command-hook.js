@@ -339,5 +339,5 @@ function runHook(target, check) {
     });
 }
 
-module.exports = { BLOCK_END, commandWords, dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook,
+module.exports = { BLOCK_END, commandWords, dataDir, git, hard, HEREDOC, parseCommands, readGitCall, REDIRECT, runHook,
     runsProgram, withFolders };

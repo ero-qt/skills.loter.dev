@@ -260,25 +260,33 @@ class WaitCheck(CommandGuardCase):
         self.assertIn("wiat", result.stderr)
 
 
+class SignedRepoCase(CommandGuardCase, RepoGuardCase):
+    """Writes commits with and without a signature header, so the tests don't need a key."""
+
+    def setUp(self):
+        super().setUp()
+        self.parent = ""
+        self.git("config", "user.email", "test@example.com")
+
+    def commit(self, message="Add parser", signed=False, author="test@example.com", committer="test@example.com"):
+        tree = self.git("write-tree").strip()
+        signature = "gpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----\n" if signed else ""
+        commit = (f"tree {tree}\n{self.parent}author Test <{author}> 1700000000 +0000\n"
+                  f"committer Test <{committer}> 1700000000 +0000\n{signature}\n{message}\n")
+        name = self.git("hash-object", "-t", "commit", "-w", "--stdin", stdin=commit).strip()
+        self.git("update-ref", "HEAD", name)
+        self.parent = f"parent {name}\n"
+        return name
+
+
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
-class GithubRebaseCheck(CommandGuardCase, RepoGuardCase):
+class GithubRebaseCheck(SignedRepoCase):
     rule = "github rebase"
 
     def setUp(self):
         super().setUp()
         self.env["GH_REPO"] = ""
-        self.parent = ""
-        self.git("config", "user.email", "test@example.com")
         self.git("remote", "add", "origin", "git@github.com:owner/project.git")
-
-    def commit(self, message="Add parser", signed=False, committer="test@example.com"):
-        tree = self.git("write-tree").strip()
-        signature = "gpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----\n" if signed else ""
-        commit = (f"tree {tree}\n{self.parent}author Test <test@example.com> 1700000000 +0000\n"
-                  f"committer Test <{committer}> 1700000000 +0000\n{signature}\n{message}\n")
-        name = self.git("hash-object", "-t", "commit", "-w", "--stdin", stdin=commit).strip()
-        self.git("update-ref", "HEAD", name)
-        self.parent = f"parent {name}\n"
 
     def test_gh_update_branch_rebase_is_denied_in_a_signed_repo(self):
         self.commit(signed=True)
@@ -468,6 +476,182 @@ class GithubRebaseCheck(CommandGuardCase, RepoGuardCase):
                                 "gh pr merge -r https://github.com/owner/project/pull/23",
                                 "GH_REPO=owner/project gh pr merge 23 -r",
                                 "GH_REPO=owner/other gh pr merge 23 -r -R owner/project"])
+
+
+@unittest.skipIf(shutil.which("node") is None, "node is not installed")
+class LostSignatureCheck(SignedRepoCase):
+    rule = "lost signature"
+
+    def setUp(self):
+        super().setUp()
+        self.git("update-ref", "refs/remotes/origin/main", self.commit("Add project", signed=True))
+
+    def test_push_of_an_unsigned_own_commit_is_denied_in_a_signed_repo(self):
+        self.commit("Add lexer", signed=True)
+        name = self.commit("Add parser")
+
+        output = self.guard("git push")
+        self.assert_denied(output, "lost signature:", f"`{name[:7]} Add parser`",
+                           "git rebase --force-rebase -S <base>", "the branch that theirs starts from",
+                           "The remote copy of a rebased branch is the wrong base", "stages.md")
+        self.assertNotIn("Add lexer", output["permissionDecisionReason"])
+
+    def test_first_3_unsigned_commits_are_listed(self):
+        for number in range(1, 6):
+            self.commit(f"Add part {number}")
+
+        output = self.guard("git push")
+        self.assert_denied(output, "5 of your commits", "Add part 5", "Add part 4", "Add part 3", "and 2 more")
+        self.assertNotIn("Add part 2", output["permissionDecisionReason"])
+
+    def test_push_in_a_substitution_is_denied(self):
+        self.commit()
+
+        self.assert_all_denied(["x=$(git push 2>&1)", 'echo "$(git push)"', "x=`git push`",
+                                f"x=$(cd {self.data}; ls); git push"])
+        self.assert_all_pass([f"x=$(cd {self.data}; git push)", "git commit -m 'Drop x=$(git push)'"])
+
+    def test_push_in_a_monitor_command_is_denied(self):
+        self.commit()
+
+        self.assert_all_denied(["git push"], tool="Monitor")
+
+    # Without a remote branch nothing was pushed yet, and signing again would rewrite the whole history.
+    def test_push_in_a_repo_without_remote_branches_passes(self):
+        self.commit()
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+
+        self.assert_all_pass(["git push", "git push -u origin main"])
+
+    def test_signed_commits_pass(self):
+        self.commit(signed=True)
+
+        self.assert_all_pass(["git push", "git push origin main"])
+
+    def test_commits_of_others_pass(self):
+        self.commit(author="other-test@example.com")
+
+        self.assert_all_pass(["git push"])
+
+    def test_commits_on_a_remote_branch_pass(self):
+        self.git("update-ref", "refs/remotes/fork/old", self.commit())
+        self.commit(signed=True)
+
+        self.assert_all_pass(["git push"])
+
+    def test_repo_without_signatures_passes(self):
+        self.git("update-ref", "-d", "HEAD")
+        self.parent = ""
+        self.commit()
+
+        self.assert_all_pass(["git push"])
+
+    def test_gpgsig_in_a_message_is_not_a_signature(self):
+        self.commit("Add parser\n\ngpgsig is a header\ngpgsig")
+        self.commit("Add lexer\rcommit 1234\rgpgsig")
+
+        self.assert_all_denied(["git push"], "2 of your commits")
+
+    def test_git_settings_do_not_change_the_result(self):
+        self.commit()
+        for name, value in [("log.showSignature", "true"), ("color.ui", "always"), ("log.decorate", "full"),
+                            ("user.email", "Test@Example.com")]:
+            self.git("config", name, value)
+
+        self.assert_all_denied(["git push"], "Add parser")
+
+    def test_pushed_branch_is_read_from_the_refspec(self):
+        self.git("switch", "-q", "-c", "unsigned")
+        self.commit()
+        self.git("switch", "-q", "main")
+
+        self.assert_all_denied(["git push origin unsigned", "git push origin unsigned:feature",
+                                "git push origin +unsigned", "git push -u origin main unsigned",
+                                "git push origin refs/heads/unsigned", "git push origin unsigned~0:feature",
+                                "git push --all", "git push --branches origin"], "Add parser")
+        self.assert_all_pass(["git push", "git push origin", "git push origin main", "git push origin HEAD",
+                              "git push origin main:unsigned", "git push origin missing", "git push origin $BRANCH"])
+
+        self.git("switch", "-q", "unsigned")
+        self.assert_all_denied(["git push", "git push origin HEAD", "git push -fu origin HEAD:feature",
+                                "git push --force-with-lease origin @"])
+        self.assert_all_pass(["git push origin main"])
+
+    def test_deletes_dry_runs_and_tags_pass(self):
+        self.commit()
+        self.git("tag", "v1")
+
+        self.assert_all_pass(["git push origin :main", "git push origin --delete main", "git push -d origin main",
+                              "git push --dry-run", "git push -n", "git push -fn origin main", "git push --help",
+                              "git push --tags", "git push origin --tags", "git push origin v1",
+                              "git push origin tag v1", "git push origin refs/tags/v1",
+                              "git push origin HEAD:refs/tags/v2"])
+        self.assert_all_denied(["git push --follow-tags", "git push --tags origin main", "git push origin v1 main"])
+
+    def test_abbreviated_options_are_read(self):
+        self.commit()
+        self.git("branch", "signed", "origin/main")
+        self.git("tag", "v1")
+
+        self.assert_all_pass(["git push --dry", "git push --del origin main", "git push --d origin main",
+                              "git push --tag", "git push --push-opt main origin signed"])
+        self.git("switch", "-q", "signed")
+        self.assert_all_denied(["git push --al", "git push --br origin", "git push --push-opt ci.skip origin main",
+                                "git push -- origin main"])
+
+    def test_values_of_options_are_not_read_as_the_remote_or_a_refspec(self):
+        self.commit()
+        self.git("branch", "signed", "origin/main")
+
+        self.assert_all_pass([f"git push origin {option} main signed" for option in
+                              ["-o", "-fo", "--push-option", "--receive-pack", "--exec", "--repo"]])
+        self.assert_all_denied(["git push -o signed origin", "git push -onotify origin", "git push -o -n origin main",
+                                "git push --push-option=ci.skip origin main", "git push --repo origin"])
+
+    def test_wrapped_pushes_are_read(self):
+        self.commit()
+
+        self.assert_all_denied(["git fetch && git push", "git add . && git commit -m 'Add lexer' && git push",
+                                "git push 2>&1 | cat", "git push origin 2>&1 | cat", "git push origin main > push.log",
+                                "if true; then git push; fi", "git -c push.default=current push"])
+        self.assert_all_denied(["git push", "if ($ok) {git push}"], tool="PowerShell")
+        self.assert_all_pass(["echo git push", "git commit -m 'Stop\n\ngit push\n'", "git stash push",
+                              "# git push", "cat > notes.md <<'EOF'\ngit push\nEOF"])
+
+    def test_push_after_a_command_that_changes_the_branch_passes(self):
+        self.commit()
+
+        self.assert_all_pass(["git rebase --force-rebase -S origin/main && git push",
+                              "git commit --amend -S --no-edit && git push", "git switch main && git push",
+                              "git checkout main; git push", "git reset --hard origin/main; git push",
+                              "git pull --rebase && git push"])
+        self.assert_all_denied(["git push && git switch main"])
+
+    def test_folder_of_the_push_is_checked(self):
+        self.commit()
+
+        self.assert_all_denied([f"git -C {self.repo} push", f"cd {self.repo} && git push"], cwd=self.data)
+        self.assert_all_pass([f"git -C {self.data} push", f"cd {self.data} && git push", "cd $OTHER && git push"])
+        self.assert_all_pass([f"(cd {self.repo} && git status); git push"], cwd=self.data)
+
+    def test_missing_email_passes(self):
+        self.commit()
+        self.git("config", "commit.gpgsign", "true")
+        self.assert_all_denied(["git push"])
+
+        self.git("config", "--unset", "user.email")
+        self.assert_all_pass(["git push"])
+
+    def test_argument_picks_the_check(self):
+        self.commit()
+        command = "sleep 60; git push"
+
+        for check, rule, other in [("push", "lost signature:", "wait:"), ("wait", "wait:", "lost signature:")]:
+            with self.subTest(check=check):
+                output = self.guard(command, script_args=[check])
+                self.assert_denied(output, rule)
+                self.assertNotIn(other, output["permissionDecisionReason"])
+        self.assertIsNone(self.guard(command, script_args=["rebase"]))
 
 
 if __name__ == "__main__":
