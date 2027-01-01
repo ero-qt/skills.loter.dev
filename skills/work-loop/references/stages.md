@@ -84,7 +84,7 @@ SKILL.md lists what `autonomy: auto` skips, under Gates and under Permissions. T
 ## Running tests and builds
 
 - The log file of a run goes in the scratchpad. It takes the place of a pipe through `grep` too: `cargo test --offline > "$SP/test-<what>.log" 2>&1; echo "exit $?"`.
-- The foreground limit is 10 minutes in Claude Code. Set a timeout that fits the run. Start a longer run in the background, then go on with other work or end the turn, because its end wakes the session. The only `sleep` that's fine is a short pause before you check a server that just started.
+- The foreground limit is 10 minutes in Claude Code. Set a timeout that fits the run. Start a longer run in the background, then go on with other work or end the turn, because its end wakes the session. The only `sleep` that's fine is a short pause, 30 seconds at most, before you check a server that just started. To wait for something that isn't a command of yours, run a loop in the background that checks for it.
 - Never edit or build a project while its run is in flight.
 - Never rerun the full suite after a narrow fix that the narrow run already verified. Never retry a long command unchanged. Change something or report.
 - Reuse finished artifacts and measurements instead of rebuilding them.

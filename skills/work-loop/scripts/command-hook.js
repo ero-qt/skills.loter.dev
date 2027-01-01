@@ -1,12 +1,13 @@
-// The parts that the PreToolUse hooks for Bash and PowerShell commands share: the command parser, the reader for git
-// calls, the slip log and the reply to Claude Code.
+// The parts that the PreToolUse hooks for shell commands share: the command parser, the reader for git calls, the slip
+// log and the reply to Claude Code.
 
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { dataDirOf } = require('../../work-ethic/scripts/knobs');
 
-const CHECKED_TOOLS = ['Bash', 'PowerShell'];
+// Monitor runs its command in Bash.
+const CHECKED_TOOLS = ['Bash', 'Monitor', 'PowerShell'];
 const GIT_VALUE_OPTIONS = ['-c', '--config-env', '--git-dir', '--namespace'];
 const HEREDOC = /<<-?\s*\\?(['"]?)([\w.-]+)\1/;
 const HEREDOC_START = new RegExp(`^${HEREDOC.source}`);
@@ -25,9 +26,10 @@ function git(cwd, ...args) {
 }
 
 // Splits a command line into its commands and their words the way Bash or PowerShell does, close enough to find the
-// programs it runs. A Bash heredoc body goes to the `heredocs` list of the command it belongs to. In Bash, `(` and `)`
-// are commands of their own. A command substitution stays in its word as it is, and `substitutions` has the list of
-// commands in each one. `closing` stops the parser at that character, and `end` is the place where it stopped.
+// programs it runs. A Bash heredoc body goes to the `heredocs` list of the command it belongs to. `separator` is the
+// operator or line break that ends the command. In Bash, `(` and `)` are commands of their own. A command substitution
+// stays in its word as it is, and `substitutions` has the list of commands in each one. `closing` stops the parser at
+// that character, and `end` is the place where it stopped.
 function parse(text, powershell, start = 0, closing = undefined) {
     const commands = [];
     const escape = powershell ? '`' : '\\';
@@ -64,8 +66,9 @@ function parse(text, powershell, start = 0, closing = undefined) {
     const startCommand = () => {
         commands.push({ words: [], heredocs: [], substitutions: [] });
     };
-    const endCommand = () => {
+    const endCommand = (separator) => {
         endWord();
+        current().separator = separator;
         startCommand();
     };
 
@@ -93,12 +96,12 @@ function parse(text, powershell, start = 0, closing = undefined) {
                 owner.heredocs.push(lines.join('\n'));
             }
             pendingHeredocs = [];
-            endCommand();
+            endCommand(char);
         } else if (/\s/.test(char)) {
             endWord();
             i++;
         } else if (text.startsWith('&&', i) || text.startsWith('||', i)) {
-            endCommand();
+            endCommand(text.slice(i, i + 2));
             i += 2;
         } else if (word === null && (char === '#' || (powershell && text.startsWith('<#', i)))) {
             const end = text.indexOf(char === '#' ? '\n' : '#>', i);
@@ -107,7 +110,7 @@ function parse(text, powershell, start = 0, closing = undefined) {
             append(char);
             i++;
         } else if (char === ';' || char === '|' || char === '&') {
-            endCommand();
+            endCommand(char);
             i++;
         } else if (char === '(' || char === ')') {
             parentheses += char === '(' ? 1 : -1;
@@ -274,8 +277,9 @@ function readGitCall(args, dir) {
     return { dir: gitDir, subcommand: args[index], args: args.slice(index + 1) };
 }
 
-function hard(rule, detail) {
-    return { rule, kind: 'hard', detail };
+// `hint` says what to do instead. Findings with the same hint show it once.
+function hard(rule, detail, hint) {
+    return { rule, kind: 'hard', detail, hint };
 }
 
 function log(findings, target) {
@@ -286,7 +290,7 @@ function log(findings, target) {
             findings.map(({ rule, kind, detail }) => JSON.stringify({ time, check: target, rule, kind, detail }) + '\n')
                 .join(''));
     } catch {
-        // An unwritable log never blocks the commit decision.
+        // An unwritable log never stops a guard from replying.
     }
 }
 
@@ -309,8 +313,8 @@ function respond(findings, target) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: output }));
 }
 
-// Runs `check` on the event from stdin when a Bash or PowerShell command is about to run, then logs the findings and
-// replies with them. `target` is what the hook checks, like `commit` for commit-guard.js.
+// Runs `check` on the event from stdin when a shell command is about to run, then logs the findings and replies with
+// them. `target` is what the hook checks, like `commit` for commit-guard.js.
 function runHook(target, check) {
     let input = '';
     process.stdin.on('data', (chunk) => { input += chunk; });
@@ -330,4 +334,5 @@ function runHook(target, check) {
     });
 }
 
-module.exports = { dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook, withFolders };
+module.exports = { BLOCK_END, commandWords, dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook,
+    withFolders };

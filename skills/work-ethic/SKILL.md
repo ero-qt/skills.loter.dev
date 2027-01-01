@@ -42,6 +42,7 @@ The plugin's hooks run for the whole session, whether this skill is loaded or no
 - At the start of a session it shows the terse rules and the knobs. After a compaction it also lists the skills to load again. After a compaction, a resume or a fork it gives the house brief and the newest ledger record. It also exports the plugin's data folder as `LOTER_DATA`.
 - At the end of each turn, `reply-check.js` of terse-replies writes down the reply rules it finds broken. It never stops the turn.
 - Before a `git commit`, `commit-guard.js` of work-loop stops a commit with a `Co-Authored-By` or generated-with line at `trailers off`, a `Signed-off-by` line or `git commit -s` at `signoff off`, a hard prose finding or a path that must never be staged. When source changed without a doc change, it stops the commit at `docs on` and warns at `docs repo`. At `runtime-subjects off` it also warns about a run-time verb at the start of the subject.
+- Before a command with a `sleep`, `command-guard.js` of work-loop stops one that only waits: a command that does nothing but sleep, a loop with a sleep in the foreground or more than 30 seconds of sleep. A loop in the background passes.
 
 ## Knobs
 

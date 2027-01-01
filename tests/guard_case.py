@@ -1,0 +1,52 @@
+"""The parts that the tests of the PreToolUse guards share."""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills", "work-loop", "scripts"))
+NODE = shutil.which("node") or "node"
+
+
+class GuardCase(unittest.TestCase):
+    """Runs the script in `guard_script` on an event and checks its reply."""
+
+    guard_script = None
+
+    def setUp(self):
+        self.data = tempfile.mkdtemp()
+        self.env = dict(os.environ, CLAUDE_PLUGIN_DATA=self.data, LOTER_DATA="")
+
+    def tearDown(self):
+        shutil.rmtree(self.data, ignore_errors=True)
+
+    def guard(self, command, tool="Bash", cwd=None, raw=None, **tool_input):
+        event = {"hook_event_name": "PreToolUse", "cwd": cwd or self.data, "tool_name": tool,
+                 "tool_input": {"command": command, **tool_input}}
+        result = subprocess.run([NODE, os.path.join(SCRIPTS, self.guard_script)],
+                                input=raw if raw is not None else json.dumps(event), capture_output=True,
+                                encoding="utf-8", env=self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)["hookSpecificOutput"] if result.stdout.strip() else None
+
+    def assert_warned(self, output, *words):
+        self.assertIsNotNone(output, "the command went through without a warning")
+        self.assertNotIn("permissionDecision", output)
+        for word in words:
+            self.assertIn(word, output["additionalContext"])
+
+    def assert_denied(self, output, *words):
+        self.assertIsNotNone(output, "the command went through")
+        self.assertEqual(output["permissionDecision"], "deny")
+        for word in words:
+            self.assertIn(word, output["permissionDecisionReason"])
+
+    def slips(self):
+        path = os.path.join(self.data, "slips.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as file:
+            return [json.loads(line) for line in file if line.strip()]

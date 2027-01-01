@@ -11,13 +11,11 @@ import unittest
 # `python -m unittest tests.test_commit_guard` from the repo root doesn't put this folder on the path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from guard_case import NODE, SCRIPTS, GuardCase
 from test_commit_workflows import polished, proof, run
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills", "work-loop", "scripts"))
-GUARD = os.path.join(SCRIPTS, "commit-guard.js")
 LEDGER = os.path.join(SCRIPTS, "ledger.js")
-NODE = shutil.which("node") or "node"
 
 # Keeps the tests away from the machine's git config.
 GIT_ENV = {
@@ -36,11 +34,13 @@ DASH = "—"
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
-class CommitGuard(unittest.TestCase):
+class CommitGuard(GuardCase):
+    guard_script = "commit-guard.js"
+
     def setUp(self):
+        super().setUp()
+        self.env.update(GIT_ENV)
         self.repo = tempfile.mkdtemp()
-        self.data = tempfile.mkdtemp()
-        self.env = dict(os.environ, CLAUDE_PLUGIN_DATA=self.data, LOTER_DATA="", **GIT_ENV)
         self.git("init", "-q", "-b", "main")
         self.write("README.md", "# Demo\n")
         self.git("add", "README.md")
@@ -48,7 +48,7 @@ class CommitGuard(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.repo, ignore_errors=True)
-        shutil.rmtree(self.data, ignore_errors=True)
+        super().tearDown()
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True,
@@ -74,32 +74,8 @@ class CommitGuard(unittest.TestCase):
         with open(os.path.join(folder, "knobs.json"), "w", encoding="utf-8") as file:
             json.dump(knobs, file)
 
-    def guard(self, command='git commit -m "Add parser"', tool="Bash", cwd=None, raw=None):
-        event = {"hook_event_name": "PreToolUse", "cwd": cwd or self.repo, "tool_name": tool,
-                 "tool_input": {"command": command}}
-        result = subprocess.run([NODE, GUARD], input=raw if raw is not None else json.dumps(event),
-                                capture_output=True, encoding="utf-8", env=self.env)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)["hookSpecificOutput"] if result.stdout.strip() else None
-
-    def assert_warned(self, output, *words):
-        self.assertIsNotNone(output, "the commit went through without a warning")
-        self.assertNotIn("permissionDecision", output)
-        for word in words:
-            self.assertIn(word, output["additionalContext"])
-
-    def assert_denied(self, output, *words):
-        self.assertIsNotNone(output, "the commit went through")
-        self.assertEqual(output["permissionDecision"], "deny")
-        for word in words:
-            self.assertIn(word, output["permissionDecisionReason"])
-
-    def slips(self):
-        path = os.path.join(self.data, "slips.jsonl")
-        if not os.path.exists(path):
-            return []
-        with open(path, encoding="utf-8") as file:
-            return [json.loads(line) for line in file if line.strip()]
+    def guard(self, command='git commit -m "Add parser"', cwd=None, **options):
+        return super().guard(command, cwd=cwd or self.repo, **options)
 
     # A clean commit gets no output and goes through the normal permission prompt.
     def test_clean_commit_passes(self):
