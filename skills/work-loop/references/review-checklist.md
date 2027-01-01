@@ -56,4 +56,5 @@ The reviewer works through every item against the full diff and returns a verdic
 ## Prose
 
 - Tells in comments, doc comments, test names, commit subjects and the PR draft, per repo-writing and code-comments. Run `python <skills>/repo-writing/scripts/prose_check.py` on the drafts and `--staged` on the diff.
+- Every commit subject read as a whole, because the script only checks its first word. A subject that says what the code does at run time is a `nit`, also when `--text` flags it, unless section 4 of `<skills>/repo-writing/SKILL.md` allows it.
 - No trailer the `trailers` or `signoff` knob blocks, no AI mention, no chat context, no private prior art in anything that goes into the repo.

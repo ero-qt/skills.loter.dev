@@ -17,6 +17,7 @@ signoff: missing (Signed-off-by in 0/23 commits)
 dashes: mixed (prose files 1/3, lines 2, commit messages 0/23)
 curly-quotes: missing (prose files 0/3, lines 0, commit messages 0/23)
 spelling: found american (american 14, british 1)
+runtime-subjects: mixed (run-time verb first in 3/23 commits)
 subject: found plain lower (plain lower 23)
 body: found subject only (body in 3/23 commits)
 PR number in subject: missing (0/23 commits)
@@ -24,7 +25,7 @@ changelog: found CHANGELOG.md
 license: found LICENSE
 file names: found upper (upper 4)
 tags: found v1.2.3 (v1.2.3 4)
-not settled by the repo: trailers, signoff, dashes, curly-quotes
+not settled by the repo: trailers, signoff, dashes, curly-quotes, runtime-subjects
 ```
 
 `knobs.js show` prints:

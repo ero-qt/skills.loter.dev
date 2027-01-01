@@ -57,7 +57,7 @@ Defaults when the house doesn't have a stronger convention:
 - Branch: `<kind>/<thing>` (`feat/vale-rules`, `fix/empty-config`, `docs/readme`, `chore/ci-pins`), or `issue-<number>` when the work has an issue.
 - Subject only. No body, no issue reference. Only a line that §3 allows may follow the subject.
 - Lowercase like a comment, with names, acronyms and code names in their own case. Imperative, no articles (`add tick provider`, not `add a tick provider`).
-- The subject says what the commit does to the repo, with a verb a diff can show: add, remove, fix, rename, move, split, replace, bump, rework. Never what the code does at run time (`add definition route for generic field counts`, not `resolve generic field counts through definitions`). Check the first word of every subject against this before showing it.
+- The subject says what the commit does to the repo, with a verb a diff can show: add, remove, fix, rename, move, split, replace, bump, rework. Never what the code does at run time (`add definition route for generic field counts`, not `resolve generic field counts through definitions`), except at `runtime-subjects on`, or when that knob isn't set and the repo's subjects do it. Check the first word of every subject against this before showing it.
 - The code's exact names are fine, even when they push the subject a little past 50 characters. No add-on clauses ("and prove it does").
 - Casing and prefixes follow the repo (§1).
 
