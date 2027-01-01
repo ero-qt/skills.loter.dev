@@ -145,6 +145,12 @@ class CommitGuard(unittest.TestCase):
 
         self.assert_denied(self.guard(command), "trailer")
 
+    def test_trailer_in_a_heredoc_with_an_escaped_delimiter_is_denied(self):
+        self.set_knobs(trailers="off")
+
+        command = f"git commit -F - <<\\EOF\nAdd parser\n\n{TRAILER}\nEOF"
+        self.assert_denied(self.guard(command), "trailer")
+
     def test_trailer_in_a_message_file_is_denied(self):
         self.set_knobs(trailers="off")
         self.stage("parser.py", "x = 1\n")
@@ -728,6 +734,16 @@ class CommitGuard(unittest.TestCase):
 
         self.assert_denied(self.guard(f'git -C "{self.repo}" commit -m "Add env"', cwd=elsewhere), ".env")
         self.assert_denied(self.guard(f'cd "{self.repo}" && git commit -m "Add env"', cwd=elsewhere), ".env")
+
+    def test_cd_in_a_subshell_does_not_change_the_checked_repo(self):
+        self.stage(".env", "TOKEN=1\n")
+
+        for command in [f'(cd "{self.data}" && ls); git commit -m "Add env"',
+                        f'x=$(ls; cd "{self.data}"); git commit -m "Add env"',
+                        'x=$(ls; git commit -m "Add env")']:
+            with self.subTest(command=command):
+                self.assert_denied(self.guard(command), ".env")
+        self.assertIsNone(self.guard(f'(cd "{self.repo}" && ls); git commit -m "Add env"', cwd=self.data))
 
     def test_powershell_commit_is_checked(self):
         self.stage(".env", "TOKEN=1\n")

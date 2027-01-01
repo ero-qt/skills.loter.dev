@@ -13,7 +13,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { readKnobs } = require('../../work-ethic/scripts/knobs');
-const { commandWords, dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook } = require('./command-hook');
+const { dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook, withFolders } = require('./command-hook');
 const { currentRecords, ledgerPath } = require('./ledger');
 
 const COMMIT_STAGING_FLAGS = ['all', 'include', 'interactive', 'only', 'patch', 'pathspec-from-file'];
@@ -47,15 +47,8 @@ const NO_DOCS = /(^|\/)(\.[^/]+|[^/]*[.-]lock(\.json|\.ya?ml)?|go\.sum|(licen[cs
 // Returns the first `git commit` in the command. Returns null when it doesn't commit. `staging` lists what stages
 // files in the same command, since the guard reads the index before any of the command runs.
 function findCommit(text, powershell, cwd) {
-    let dir = cwd;
     const staging = [];
-    for (const { words, heredocs } of parseCommands(text, powershell)) {
-        const args = commandWords(words);
-        if (/^(cd|set-location|pushd)$/i.test(args[0] || '') && args[1]) {
-            dir = path.resolve(dir, args[1]);
-            continue;
-        }
-
+    for (const { args, heredocs, dir } of withFolders(parseCommands(text, powershell), cwd)) {
         const call = readGitCall(args, dir);
         if (call && STAGING_SUBCOMMANDS.includes(call.subcommand)) {
             staging.push(`git ${call.subcommand}`);

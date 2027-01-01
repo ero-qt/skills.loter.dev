@@ -8,8 +8,10 @@ const { dataDirOf } = require('../../work-ethic/scripts/knobs');
 
 const CHECKED_TOOLS = ['Bash', 'PowerShell'];
 const GIT_VALUE_OPTIONS = ['-c', '--config-env', '--git-dir', '--namespace'];
-const HEREDOC = /<<-?\s*(['"]?)([\w.-]+)\1/;
+const HEREDOC = /<<-?\s*\\?(['"]?)([\w.-]+)\1/;
 const HEREDOC_START = new RegExp(`^${HEREDOC.source}`);
+const BLOCK_END = /^(done|esac|fi|[)}])(?=[<>]|$)/;
+const REDIRECT = /^(\d*[<>]|&>)/;
 const LINE_BREAKS = { n: '\n', r: '\r' };
 const ANSI_C_ESCAPES = { ...LINE_BREAKS, t: '\t', '\\': '\\', '\'': '\'', '"': '"' };
 const PREFIX_WORDS = ['!', '{', 'command', 'do', 'elif', 'else', 'exec', 'if', 'nohup', 'then', 'time', 'until',
@@ -22,15 +24,17 @@ function git(cwd, ...args) {
     return result.status === 0 ? result.stdout : null;
 }
 
-// Splits a command into words and operators the way Bash or PowerShell does, close enough to find a commit in it.
-// A Bash heredoc body goes to the `heredocs` list of the command it belongs to.
-function parseCommands(text, powershell) {
-    const commands = [{ words: [], heredocs: [] }];
+// Splits a command line into its commands and their words the way Bash or PowerShell does, close enough to find the
+// programs it runs. A Bash heredoc body goes to the `heredocs` list of the command it belongs to. In Bash, `(` and `)`
+// are commands of their own. A command substitution stays in its word as it is, and `substitutions` has the list of
+// commands in each one. `closing` stops the parser at that character, and `end` is the place where it stopped.
+function parse(text, powershell, start = 0, closing = undefined) {
+    const commands = [];
     const escape = powershell ? '`' : '\\';
     let word = null;
     let pendingHeredocs = [];
-    let substitutions = 0;
-    let i = 0;
+    let parentheses = 0;
+    let i = start;
 
     const current = () => commands[commands.length - 1];
     const append = (value) => {
@@ -39,20 +43,38 @@ function parseCommands(text, powershell) {
     const appendEscaped = (char) => {
         append((powershell && LINE_BREAKS[char]) || char);
     };
+    const appendUnescaped = () => {
+        const inParentheses = text.startsWith('$(', i);
+        if (!inParentheses && (powershell || text[i] !== '`')) {
+            append(text[i++]);
+            return;
+        }
+
+        const inner = inParentheses ? parse(text, powershell, i + 2, ')') : parse(text, powershell, i + 1, '`');
+        current().substitutions.push(inner.commands);
+        append(text.slice(i, inner.end + 1));
+        i = inner.end + 1;
+    };
     const endWord = () => {
         if (word !== null) {
             current().words.push(word);
             word = null;
         }
     };
+    const startCommand = () => {
+        commands.push({ words: [], heredocs: [], substitutions: [] });
+    };
     const endCommand = () => {
         endWord();
-        commands.push({ words: [], heredocs: [] });
+        startCommand();
     };
 
+    startCommand();
     while (i < text.length) {
         const char = text[i];
-        if (char === '\n') {
+        if (char === closing && !parentheses) {
+            break;
+        } else if (char === '\n') {
             endWord();
             const owner = current();
             i++;
@@ -78,19 +100,21 @@ function parseCommands(text, powershell) {
         } else if (text.startsWith('&&', i) || text.startsWith('||', i)) {
             endCommand();
             i += 2;
+        } else if (word === null && (char === '#' || (powershell && text.startsWith('<#', i)))) {
+            const end = text.indexOf(char === '#' ? '\n' : '#>', i);
+            i = end < 0 ? text.length : end;
+        } else if (char === '&' && (text[i + 1] === '>' || (word || '').endsWith('>'))) {
+            append(char);
+            i++;
         } else if (char === ';' || char === '|' || char === '&') {
             endCommand();
             i++;
-        } else if (char === '(' && word !== null && word.endsWith('$')) {
-            append(char);
-            substitutions++;
-            i++;
-        } else if (char === ')' && substitutions > 0) {
-            append(char);
-            substitutions--;
-            i++;
         } else if (char === '(' || char === ')') {
+            parentheses += char === '(' ? 1 : -1;
             endCommand();
+            if (!powershell) {
+                current().words.push(char);
+            }
             i++;
         } else if (!powershell && text.startsWith('<<', i)) {
             endWord();
@@ -145,7 +169,7 @@ function parseCommands(text, powershell) {
                     appendEscaped(text[i + 1]);
                     i += 2;
                 } else {
-                    append(text[i++]);
+                    appendUnescaped();
                 }
             }
             append('');
@@ -156,13 +180,29 @@ function parseCommands(text, powershell) {
             }
             i += 2;
         } else {
-            append(char);
-            i++;
+            appendUnescaped();
         }
     }
 
     endWord();
-    return commands.filter((command) => command.words.length);
+    const filled = commands.filter((command) => command.words.length);
+    return { commands: powershell ? filled : filled.flatMap(splitBlockWords), end: i };
+}
+
+function parseCommands(text, powershell) {
+    return parse(text, powershell).commands;
+}
+
+// Makes the words after a parenthesis or a block end a command of their own, like in `a) sleep 5`, `(sleep 5)` or
+// `fi done`.
+function splitBlockWords(command) {
+    const { words } = command;
+    const startsWithBlock = words[0] === '(' || BLOCK_END.test(words[0]);
+    if (!startsWithBlock || words.length === 1 || REDIRECT.test(words[1])) {
+        return [command];
+    }
+    return [{ words: words.slice(0, 1), heredocs: [], substitutions: [] },
+        ...splitBlockWords({ ...command, words: words.slice(1) })];
 }
 
 // Drops the words in front of the command itself, like `VAR=1`, `env -i`, `{`, `then` or `while`.
@@ -180,6 +220,31 @@ function commandWords(words) {
     }
 
     return words.slice(index);
+}
+
+// Returns the folder that the next command runs in, which only a `cd` changes.
+function folderAfterCd(args, dir) {
+    return /^(cd|set-location|pushd)$/i.test(args[0] || '') && args[1] ? path.resolve(dir, args[1]) : dir;
+}
+
+// Returns each command with its `args` and the folder it runs in, after the commands of its command substitutions.
+// A `cd` in parentheses or in a substitution only counts in there.
+function withFolders(commands, cwd) {
+    let dir = cwd;
+    const outerDirs = [];
+    return commands.flatMap((command) => {
+        const { words, substitutions } = command;
+        if (words[0] === '(') {
+            outerDirs.push(dir);
+        } else if (words[0] === ')') {
+            dir = outerDirs.pop() || dir;
+        }
+
+        const inner = substitutions.flatMap((list) => withFolders(list, dir));
+        const args = commandWords(words);
+        dir = folderAfterCd(args, dir);
+        return [...inner, { ...command, args, dir }];
+    });
 }
 
 // Returns the folder, subcommand and arguments of a git command. Returns null for any other command.
@@ -265,4 +330,4 @@ function runHook(target, check) {
     });
 }
 
-module.exports = { commandWords, dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook };
+module.exports = { dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook, withFolders };
