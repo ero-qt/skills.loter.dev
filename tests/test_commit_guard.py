@@ -5,27 +5,16 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 # `python -m unittest tests.test_commit_guard` from the repo root doesn't put this folder on the path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from guard_case import NODE, SCRIPTS, GuardCase
+from guard_case import NODE, SCRIPTS, RepoGuardCase
 from test_commit_workflows import polished, proof, run
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LEDGER = os.path.join(SCRIPTS, "ledger.js")
-
-# Keeps the tests away from the machine's git config.
-GIT_ENV = {
-    "GIT_CONFIG_GLOBAL": os.devnull,
-    "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_AUTHOR_NAME": "Test",
-    "GIT_AUTHOR_EMAIL": "test@example.com",
-    "GIT_COMMITTER_NAME": "Test",
-    "GIT_COMMITTER_EMAIL": "test@example.com",
-}
 
 CO_AUTHOR = "Co-Authored-By: Someone <someone@example.com>"
 TRAILER = "Generated with [Claude Code](https://claude.com/claude-code)"
@@ -34,25 +23,14 @@ DASH = "—"
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
-class CommitGuard(GuardCase):
+class CommitGuard(RepoGuardCase):
     guard_script = "commit-guard.js"
 
     def setUp(self):
         super().setUp()
-        self.env.update(GIT_ENV)
-        self.repo = tempfile.mkdtemp()
-        self.git("init", "-q", "-b", "main")
         self.write("README.md", "# Demo\n")
         self.git("add", "README.md")
         self.git("commit", "-q", "-m", "Add readme")
-
-    def tearDown(self):
-        shutil.rmtree(self.repo, ignore_errors=True)
-        super().tearDown()
-
-    def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True,
-                              encoding="utf-8").stdout
 
     def write(self, name, text):
         path = os.path.join(self.repo, name)
@@ -74,8 +52,8 @@ class CommitGuard(GuardCase):
         with open(os.path.join(folder, "knobs.json"), "w", encoding="utf-8") as file:
             json.dump(knobs, file)
 
-    def guard(self, command='git commit -m "Add parser"', cwd=None, **options):
-        return super().guard(command, cwd=cwd or self.repo, **options)
+    def guard(self, command='git commit -m "Add parser"', **options):
+        return super().guard(command, **options)
 
     # A clean commit gets no output and goes through the normal permission prompt.
     def test_clean_commit_passes(self):

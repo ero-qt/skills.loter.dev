@@ -250,9 +250,14 @@ function withFolders(commands, cwd) {
     });
 }
 
+// True when the command runs the program `name`, also by its path or with `.exe`.
+function runsProgram(args, name) {
+    return new RegExp(`(^|[\\\\/])${name}(\\.exe)?$`, 'i').test(args[0] || '');
+}
+
 // Returns the folder, subcommand and arguments of a git command. Returns null for any other command.
 function readGitCall(args, dir) {
-    if (!/(^|[\\/])git(\.exe)?$/i.test(args[0] || '')) {
+    if (!runsProgram(args, 'git')) {
         return null;
     }
 
@@ -335,4 +340,4 @@ function runHook(target, check) {
 }
 
 module.exports = { BLOCK_END, commandWords, dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook,
-    withFolders };
+    runsProgram, withFolders };

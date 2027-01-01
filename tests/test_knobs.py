@@ -672,11 +672,13 @@ class PluginHooks(unittest.TestCase):
         self.assertEqual(sorted(hooks), ["PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"])
         # knobs.js reads the source itself, so a matcher would only drop sources like `fork`.
         self.assertNotIn("matcher", hooks["SessionStart"][0])
-        self.assertEqual([(group["matcher"], hook.get("if"), os.path.basename(hook["command"].strip('"')))
+        self.assertEqual([(group["matcher"], hook.get("if"), hook["command"].rsplit("/", 1)[1].replace('"', ""))
                           for group in hooks["PreToolUse"] for hook in group["hooks"]],
                          [("Bash", "Bash(git *)", "commit-guard.js"),
                           # Without Monitor in the matcher, a Monitor command comes in as a foreground Bash call.
-                          ("Bash|Monitor", "Bash(sleep *)", "command-guard.js"),
+                          ("Bash|Monitor", "Bash(sleep *)", "command-guard.js wait"),
+                          # Without a space before the `*`, the pattern matches `gh.exe` too.
+                          ("Bash|Monitor", "Bash(gh*)", "command-guard.js rebase"),
                           ("PowerShell", "PowerShell(git *)", "commit-guard.js"),
                           ("PowerShell", None, "command-guard.js")])
         for event, groups in hooks.items():

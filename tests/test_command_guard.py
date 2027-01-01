@@ -10,22 +10,27 @@ import unittest
 # `python -m unittest tests.test_command_guard` from the repo root doesn't put this folder on the path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from guard_case import NODE, SCRIPTS, GuardCase
+from guard_case import NODE, SCRIPTS, GuardCase, RepoGuardCase
 
 
-@unittest.skipIf(shutil.which("node") is None, "node is not installed")
-class WaitCheck(GuardCase):
+class CommandGuardCase(GuardCase):
     guard_script = "command-guard.js"
+    rule = None
 
     def assert_all_denied(self, commands, *words, **options):
         for command in commands:
             with self.subTest(command=command):
-                self.assert_denied(self.guard(command, **options), "wait", *words)
+                self.assert_denied(self.guard(command, **options), f"{self.rule}:", *words)
 
     def assert_all_pass(self, commands, **options):
         for command in commands:
             with self.subTest(command=command):
                 self.assertIsNone(self.guard(command, **options))
+
+
+@unittest.skipIf(shutil.which("node") is None, "node is not installed")
+class WaitCheck(CommandGuardCase):
+    rule = "wait"
 
     def test_command_that_only_sleeps_is_denied(self):
         commands = ["sleep 5", "sleep 20; echo done", "sleep 1 && sleep 2", "date\nsleep 10\ndate", "sleep $DELAY",
@@ -226,6 +231,7 @@ class WaitCheck(GuardCase):
         commands = ["until test -f out; do sleep 5; done", "sleep 60; cat out", "sleep 5"]
 
         self.assert_all_pass(commands, tool="Monitor")
+        self.assert_all_pass(commands, tool="Monitor", script_args=["wait"])
 
     def test_denial_goes_to_the_slip_log(self):
         self.guard("sleep 5")
@@ -245,6 +251,223 @@ class WaitCheck(GuardCase):
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("command-hook", result.stderr)
+
+    def test_unknown_check_name_fails_with_its_name(self):
+        result = subprocess.run([NODE, os.path.join(SCRIPTS, self.guard_script), "wiat"], input="{}",
+                                capture_output=True, encoding="utf-8", env=self.env)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("wiat", result.stderr)
+
+
+@unittest.skipIf(shutil.which("node") is None, "node is not installed")
+class GithubRebaseCheck(CommandGuardCase, RepoGuardCase):
+    rule = "github rebase"
+
+    def setUp(self):
+        super().setUp()
+        self.env["GH_REPO"] = ""
+        self.parent = ""
+        self.git("config", "user.email", "test@example.com")
+        self.git("remote", "add", "origin", "git@github.com:owner/project.git")
+
+    def commit(self, message="Add parser", signed=False, committer="test@example.com"):
+        tree = self.git("write-tree").strip()
+        signature = "gpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----\n" if signed else ""
+        commit = (f"tree {tree}\n{self.parent}author Test <test@example.com> 1700000000 +0000\n"
+                  f"committer Test <{committer}> 1700000000 +0000\n{signature}\n{message}\n")
+        name = self.git("hash-object", "-t", "commit", "-w", "--stdin", stdin=commit).strip()
+        self.git("update-ref", "HEAD", name)
+        self.parent = f"parent {name}\n"
+
+    def test_gh_update_branch_rebase_is_denied_in_a_signed_repo(self):
+        self.commit(signed=True)
+
+        self.assert_all_denied(["gh pr update-branch --rebase", "gh pr update-branch 23 --rebase",
+                                "gh pr update-branch --rebase=true 23"], "signatures", "--force-with-lease",
+                               "stages.md")
+
+    def test_gh_merge_rebase_is_denied_in_a_signed_repo(self):
+        self.commit(signed=True)
+
+        self.assert_all_denied(["gh pr merge --rebase", "gh pr merge 23 -r", "gh pr merge -rd 23", "gh pr merge -dr",
+                                "gh pr merge --auto --rebase=true", "gh pr merge -r=true",
+                                "gh pr merge -b 'Add a parser' --rebase", "gh pr merge --rebase 2>&1 | cat"], "--merge")
+
+    def test_wrapped_gh_calls_are_read(self):
+        self.commit(signed=True)
+
+        self.assert_all_denied(["gh.exe pr merge -r", "/usr/bin/gh pr merge -r", "git fetch && gh pr merge -r",
+                                "GH_PAGER=cat gh pr merge -r", "env GH_PAGER=cat gh pr merge -r",
+                                "(gh pr merge -r)", "if true; then gh pr merge -r; fi",
+                                "gh pr merge \\\n  --rebase"])
+        self.assert_all_denied(["gh pr merge -r", "& gh.exe pr merge 23 --rebase", "if ($ok) {gh pr merge -r}"],
+                               tool="PowerShell")
+
+    def test_gh_rebase_in_a_substitution_is_denied(self):
+        self.commit(signed=True)
+
+        self.assert_all_denied(["x=$(gh pr merge 5 --rebase)", "x=`gh pr merge 5 --rebase`",
+                                'echo "merged: $(gh pr merge 5 --rebase --body "a b")"',
+                                f"x=$(cd {self.data}; ls); gh pr merge 5 --rebase",
+                                "x=$( GH_REPO=owner/other gh pr view 5); gh pr merge 5 --rebase"])
+        self.assert_all_pass([f"x=$(cd {self.data}; gh pr merge 5 --rebase)",
+                              "git commit -m 'Drop x=$(gh pr merge 5 --rebase)'",
+                              "x=$( GH_REPO=owner/other gh pr merge 5 --rebase)"])
+
+    def test_gh_rebase_in_a_monitor_command_is_denied(self):
+        self.commit(signed=True)
+
+        self.assert_all_denied(["gh pr merge --rebase"], tool="Monitor")
+
+    def test_gh_calls_without_a_rebase_pass(self):
+        self.commit(signed=True)
+
+        self.assert_all_pass(["gh pr update-branch 23", "gh pr merge --merge", "gh pr merge --squash -d",
+                              "gh pr merge --rebase=false --merge", "gh pr merge -r=false -m", "git rebase main",
+                              "gh pr view 23", "gh pr merge", "gh pr merge --rebase --help", "gh pr merge -r -h"])
+
+    def test_rebase_flag_that_is_text_passes(self):
+        self.commit(signed=True)
+
+        self.assert_all_pass(["gh pr merge -m -b --rebase", "gh pr merge -m --body --rebase",
+                              "gh pr merge -m -t -r", "gh pr merge -m -tr", "gh pr merge -mb 'use -r'",
+                              "gh pr merge -s --subject 'Drop --rebase'", "gh pr merge -s -- -r",
+                              "echo 'gh pr merge --rebase'", "git commit -m 'Stop\n\ngh pr merge --rebase\n'",
+                              "cat > notes.md <<'EOF'\ngh pr merge --rebase\nEOF",
+                              "# never; gh pr merge --rebase\ngh pr view"])
+
+    # The quotes in the heredoc don't end the quotes around the command substitution.
+    def test_rebase_in_a_heredoc_inside_quotes_passes(self):
+        self.commit(signed=True)
+        text = "$(cat <<'EOF'\nStop \"gh pr merge --rebase\" and \"x; gh pr merge --rebase\"\nEOF\n)"
+
+        self.assert_all_pass([f'git commit -m "{text}"', f'gh pr merge --squash --body "{text}"'])
+        self.assert_all_denied([f'gh pr merge --body "{text}" --rebase'])
+
+    def test_rebase_in_a_heredoc_with_an_escaped_delimiter_passes(self):
+        self.commit(signed=True)
+
+        self.assert_all_pass(["cat > notes.md <<\\EOF\ngh pr merge --rebase\nEOF"])
+        self.assert_all_denied(["cat > notes.md <<\\EOF\nnotes\nEOF\ngh pr merge --rebase"])
+
+    def test_values_of_other_flags_are_not_read_as_the_rebase_flag(self):
+        self.commit(signed=True)
+
+        self.assert_all_pass(["gh pr merge -s -F -r", "gh pr merge -s -A -r", "gh pr merge -s --body-file --rebase",
+                              "gh pr merge -s --author-email --rebase", "gh pr merge -s --match-head-commit --rebase",
+                              "gh pr merge --rebase --rebase=false -s", "gh pr merge -s # --rebase"])
+
+    def test_wait_and_rebase_in_1_command_are_both_reported(self):
+        self.commit(signed=True)
+
+        self.assert_denied(self.guard("sleep 60; gh pr merge --rebase"), "wait:", "github rebase:")
+
+    def test_argument_picks_the_check(self):
+        self.commit(signed=True)
+        command = "sleep 60; gh pr merge --rebase"
+
+        for check, rule, other in [("wait", "wait:", "github rebase:"), ("rebase", "github rebase:", "wait:")]:
+            with self.subTest(check=check):
+                output = self.guard(command, script_args=[check])
+                self.assert_denied(output, rule)
+                self.assertNotIn(other, output["permissionDecisionReason"])
+
+    def test_git_log_settings_do_not_hide_signatures(self):
+        self.commit(signed=True)
+        self.git("config", "log.showSignature", "true")
+        self.git("config", "color.ui", "always")
+        self.git("config", "user.email", "Test@Example.com")
+
+        self.assert_all_denied(["gh pr merge --rebase"])
+
+    def test_email_is_not_a_pattern(self):
+        self.commit(signed=True)
+        self.git("config", "user.email", ".*")
+
+        self.assert_all_pass(["gh pr merge --rebase"])
+
+    def test_repo_without_signatures_passes(self):
+        self.commit("Add parser\n\ngpgsig is a header\ngpgsig")
+
+        self.assert_all_pass(["gh pr merge --rebase", "gh pr update-branch --rebase"])
+
+    def test_gpgsig_after_a_carriage_return_in_a_message_does_not_count(self):
+        self.commit("Add parser\rgpgsig is a header")
+
+        self.assert_all_pass(["gh pr merge --rebase"])
+
+    def test_signing_in_the_git_config_counts(self):
+        self.git("config", "commit.gpgsign", "yes")
+
+        self.assert_all_denied(["gh pr merge --rebase"])
+
+    def test_signatures_of_others_do_not_count(self):
+        # GitHub signs the merges that a user clicks on the site, with the user as the author.
+        self.commit(signed=True, committer="noreply@github.com")
+        self.commit(signed=True, committer="other-test@example.com")
+
+        self.assert_all_pass(["gh pr merge --rebase"])
+
+    def test_only_the_newest_50_commits_count(self):
+        self.commit(signed=True)
+        for _ in range(49):
+            self.commit()
+        self.assert_all_denied(["gh pr merge --rebase"])
+
+        self.commit()
+        self.assert_all_pass(["gh pr merge --rebase"])
+
+    def test_unreadable_repo_passes(self):
+        self.assert_all_pass(["gh pr merge --rebase"])
+        self.assert_all_pass(["gh pr merge --rebase"], cwd=self.data)
+
+        self.commit(signed=True)
+        self.git("config", "--unset", "user.email")
+        self.assert_all_pass(["gh pr merge --rebase"])
+
+    def test_folder_of_a_cd_is_checked(self):
+        self.commit(signed=True)
+
+        self.assert_all_denied([f"(cd {self.data} && ls); gh pr merge --rebase"])
+        self.assert_all_denied([f"cd {self.repo} && gh pr merge --rebase"], cwd=self.data)
+        self.assert_all_pass([f"cd {self.data} && gh pr merge --rebase", "cd $OTHER && gh pr merge --rebase"])
+        self.assert_all_pass([f"(cd {self.repo} && git fetch); gh pr merge --rebase"], cwd=self.data)
+
+    def test_other_repo_passes(self):
+        self.commit(signed=True)
+
+        self.assert_all_pass(["gh pr merge 23 -r -R owner/other", "gh pr merge 23 -rR owner/other",
+                              "gh pr merge 23 -r --repo=github.com/owner/other",
+                              "gh pr -R owner/other merge 23 -r", "gh pr merge 23 -r -R $REPO",
+                              "gh pr merge -r https://github.com/owner/other/pull/23",
+                              "GH_REPO=owner/other gh pr merge 23 -r",
+                              "export GH_REPO=owner/other\ngh pr merge 23 -r"])
+        self.assert_all_pass(["$env:GH_REPO = 'owner/other'; gh pr merge 23 -r"], tool="PowerShell")
+        self.env["GH_REPO"] = "owner/other"
+        self.assert_all_pass(["gh pr merge 23 -r"])
+        self.assert_all_denied(["GH_REPO= gh pr merge 23 -r", "export GH_REPO=\ngh pr merge 23 -r"])
+
+    def test_gh_repo_of_another_command_or_in_text_is_ignored(self):
+        self.commit(signed=True)
+
+        self.assert_all_denied(["GH_REPO=owner/other gh pr view 23; gh pr merge 23 -r",
+                                "gh pr merge 23 -r -b 'GH_REPO=owner/other'",
+                                "echo GH_REPO=owner/other; gh pr merge 23 -r"])
+        self.assert_all_pass(["GH_REPO=owner/other; gh pr merge 23 -r",
+                              "declare -x GH_REPO=owner/other; gh pr merge 23 -r",
+                              "env GH_REPO=owner/other gh pr merge 23 -r"])
+
+    def test_named_repo_that_is_a_remote_is_checked(self):
+        self.commit(signed=True)
+        self.git("remote", "add", "upstream", "https://github.com/Upstream/project")
+
+        self.assert_all_denied(["gh pr merge 23 -r -R owner/project", "gh pr merge 23 -rR github.com/Owner/Project",
+                                "gh pr -R owner/project merge 23 -r", "gh pr merge 23 -r --repo upstream/project",
+                                "gh pr merge 23 -r --repo https://github.com/owner/project.git",
+                                "gh pr merge -r https://github.com/owner/project/pull/23",
+                                "GH_REPO=owner/project gh pr merge 23 -r",
+                                "GH_REPO=owner/other gh pr merge 23 -r -R owner/project"])
 
 
 if __name__ == "__main__":

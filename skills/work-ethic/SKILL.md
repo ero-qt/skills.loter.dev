@@ -43,6 +43,7 @@ The plugin's hooks run for the whole session, whether this skill is loaded or no
 - At the end of each turn, `reply-check.js` of terse-replies writes down the reply rules it finds broken. It never stops the turn.
 - Before a `git commit`, `commit-guard.js` of work-loop stops a commit with a `Co-Authored-By` or generated-with line at `trailers off`, a `Signed-off-by` line or `git commit -s` at `signoff off`, a hard prose finding or a path that must never be staged. When source changed without a doc change, it stops the commit at `docs on` and warns at `docs repo`. At `runtime-subjects off` it also warns about a run-time verb at the start of the subject.
 - Before a command with a `sleep`, `command-guard.js` of work-loop stops one that only waits: a command that does nothing but sleep, a loop with a sleep in the foreground or more than 30 seconds of sleep. A loop in the background passes.
+- Before a `gh pr merge --rebase` or `gh pr update-branch --rebase`, `command-guard.js` stops the command in a repo with signed commits, because GitHub drops the signatures.
 
 ## Knobs
 

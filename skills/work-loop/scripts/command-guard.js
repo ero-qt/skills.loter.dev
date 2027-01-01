@@ -1,14 +1,25 @@
-// Runs on PreToolUse before Bash, Monitor or PowerShell runs a command and denies the command when it only waits, also
-// inside command substitutions:
+// Runs on PreToolUse before Bash, Monitor or PowerShell runs a command and denies 2 kinds of commands, also inside
+// command substitutions.
+//
+// A command that only waits:
 // - every part of it is a sleep or does no work next to one, like `echo`, `cd` or `wait`,
 // - a loop in the foreground has a sleep in it,
 // - it sleeps for more than 30 seconds, in the foreground counted over all its sleeps.
 // A loop in the background passes because its end wakes the session. Monitor always passes because it runs in the
 // background.
 // A sleep inside the text of another command, like `bash -c`, `ssh` or `timeout`, passes too.
+//
+// A `gh pr merge --rebase` or `gh pr update-branch --rebase` in a repo with signed commits, because GitHub rewrites the
+// commits without their signatures. It passes when the command is for a repo that isn't a remote of its folder.
+//
 // Every denial goes to slips.jsonl in the plugin data folder.
+//
+// The argument `wait` or `rebase` picks that check alone, because plugin.json has a hook for each and a command that
+// matches both hooks would get every finding twice. Without an argument both checks run.
 
-const { BLOCK_END, commandWords, hard, parseCommands, runHook } = require('./command-hook');
+const path = require('path');
+const { BLOCK_END, commandWords, git, hard, parseCommands, runHook, runsProgram,
+    withFolders } = require('./command-hook');
 
 const LONGEST_PAUSE_SECONDS = 30;
 const IDLE_COMMANDS = [':', 'cd', 'date', 'echo', 'exit', 'printf', 'set-location', 'true', 'wait', 'write-host',
@@ -27,6 +38,21 @@ const WAIT_INSTEAD = 'Run the work itself in the foreground with a timeout that 
     + 'the background and end the turn. The work wakes the session when it ends.';
 const LOOP_INSTEAD = 'Wait with a loop in the background that checks until something is ready, like '
     + '`until <check>; do sleep 5; done`. Its end wakes the session.';
+
+const GH_REBASES = ['pr merge', 'pr update-branch'];
+// The flags of `gh pr merge` that take a value.
+const GH_VALUE_FLAGS = ['author-email', 'body', 'body-file', 'match-head-commit', 'repo', 'subject'];
+const GH_SHORT_FLAGS = { A: 'author-email', b: 'body', F: 'body-file', h: 'help', R: 'repo', r: 'rebase',
+    t: 'subject' };
+// Matches words joined by `\0`, so a word with a whole command substitution in it doesn't count.
+const GH_REPO_ASSIGNMENT = /(?:^|\0)(?:\$env:GH_REPO\0?=\0?|GH_REPO=)([^\0]*)/i;
+const LASTING_ASSIGNMENT = /^(declare$|export$|\$env:)/i;
+const PR_URL = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+/i;
+const TRUE_VALUE = /^(1|t|true)$/i;
+const SIGNED_LOOKBACK = 50;
+const STAGES = path.join(__dirname, '..', 'references', 'stages.md');
+const REBASE_INSTEAD = 'Rebase locally and push with `--force-with-lease`, or merge with `--merge`. The rule is under '
+    + `"Push and after the PR" in ${STAGES}`;
 
 // Adds up the arguments of GNU sleep. Returns 0 when one of them can't be read, like a variable.
 function bashSleepSeconds(args) {
@@ -173,6 +199,104 @@ function findWait({ event, commands, powershell }) {
         background ? LOOP_INSTEAD : WAIT_INSTEAD);
 }
 
+// Reads the positional arguments and flags of a gh command. Returns null for any other command. A flag without a value
+// is `true`. Short flags can come joined, like `-rd`.
+function readGhCall(args) {
+    if (!runsProgram(args, 'gh')) {
+        return null;
+    }
+
+    const positional = [];
+    const flags = {};
+    for (let index = 1; index < args.length && args[index] !== '--'; index++) {
+        const arg = args[index];
+        const long = arg.match(/^--([^=]+)(?:=(.*))?$/s);
+        if (long) {
+            const [, flag, joined = GH_VALUE_FLAGS.includes(flag) ? args[++index] : 'true'] = long;
+            flags[flag] = joined;
+        } else if (/^-[^-]/.test(arg)) {
+            for (let at = 1; at < arg.length; at++) {
+                const flag = GH_SHORT_FLAGS[arg[at]] || arg[at];
+                const joined = arg.slice(at + 1);
+                if (GH_VALUE_FLAGS.includes(flag)) {
+                    flags[flag] = joined.replace(/^=/, '') || args[++index];
+                    break;
+                } else if (joined.startsWith('=')) {
+                    flags[flag] = joined.slice(1);
+                    break;
+                }
+                flags[flag] = 'true';
+            }
+        } else {
+            positional.push(arg);
+        }
+    }
+
+    return { positional, flags };
+}
+
+// Returns the `owner/name` of a repo from its name or URL. Leaves the host out because an SSH remote can have an alias
+// there.
+function repoName(repo) {
+    return repo.replace(/\/$/, '').replace(/\.git$/, '').split(/[/:]/).slice(-2).join('/').toLowerCase();
+}
+
+function isRemote(dir, repo) {
+    const remotes = (git(dir, 'remote', '-v') || '').split(/\r?\n/).filter(Boolean);
+    return remotes.some((line) => repoName(line.split(/\s+/)[1]) === repoName(repo));
+}
+
+// True when git is set to sign commits in the repo or the user signed 1 of the newest commits. Anything git can't
+// read counts as not signed.
+function isSignedRepo(dir) {
+    if ((git(dir, 'config', '--type=bool', 'commit.gpgsign') || '').trim() === 'true') {
+        return true;
+    }
+
+    const email = (git(dir, 'config', 'user.email') || '').trim();
+    if (!email) {
+        return false;
+    }
+
+    // Filters by committer because GitHub signs the merges made on its site with the user as the author.
+    const commits = git(dir, 'rev-list', '--format=raw', '--fixed-strings', '--regexp-ignore-case',
+        `--max-count=${SIGNED_LOOKBACK}`, `--committer=<${email}>`, 'HEAD', '--');
+    // Looks for the raw header because `%G?` prints `N` without an allowed signers file. A `gpgsig` in the message
+    // doesn't match because the raw format indents the message.
+    return (commits || '').includes('\ngpgsig');
+}
+
+// Returns the value that a command gives GH_REPO, or undefined. `lasting` is true when the next commands get it too.
+function readGhRepo(words, args) {
+    const lasting = args.length === 0 || LASTING_ASSIGNMENT.test(args[0]);
+    const assignments = lasting ? words : words.slice(0, words.length - args.length);
+    const [, repo] = assignments.join('\0').match(GH_REPO_ASSIGNMENT) || [];
+    return { repo, lasting };
+}
+
+function findGithubRebase({ calls }) {
+    let envRepo = process.env.GH_REPO;
+    for (const { words, args, dir } of calls) {
+        const { repo = envRepo, lasting } = readGhRepo(words, args);
+        envRepo = lasting ? repo : envRepo;
+
+        const { positional, flags } = readGhCall(args) || { positional: [], flags: {} };
+        const subcommand = positional.slice(0, 2).join(' ');
+        if (!GH_REBASES.includes(subcommand) || !TRUE_VALUE.test(flags.rebase) || flags.help) {
+            continue;
+        }
+
+        const [, urlRepo] = positional.map((arg) => arg.match(PR_URL)).find(Boolean) || [];
+        const named = [flags.repo || repo, urlRepo].filter(Boolean);
+        if (named.every((name) => isRemote(dir, name)) && isSignedRepo(dir)) {
+            const detail = `\`gh ${subcommand} --rebase\` makes GitHub rewrite the commits without their signatures`;
+            return [hard('github rebase', detail, REBASE_INSTEAD)];
+        }
+    }
+
+    return [];
+}
+
 // Makes a word of each brace in PowerShell, where `{Start-Sleep 2}` works without spaces.
 function splitBraces(command) {
     const words = command.words.flatMap((word) => word.split(/([{}])/).filter(Boolean));
@@ -183,7 +307,18 @@ function check(event) {
     const powershell = event.tool_name === 'PowerShell';
     const parsed = parseCommands(event.tool_input.command, powershell);
     const commands = powershell ? parsed.map(splitBraces) : parsed;
-    return findWait({ event, commands, powershell });
+    const calls = withFolders(commands, event.cwd || process.cwd());
+    return Object.entries(CHECKS)
+        .filter(([name]) => !only || name === only)
+        .flatMap(([, find]) => find({ event, commands, calls, powershell }));
+}
+
+const CHECKS = { wait: findWait, rebase: findGithubRebase };
+const only = process.argv[2];
+const names = Object.keys(CHECKS);
+if (only && !names.includes(only)) {
+    console.error(`unknown check ${only}, expected ${names.join(', ')}`);
+    process.exit(1);
 }
 
 runHook('command', check);

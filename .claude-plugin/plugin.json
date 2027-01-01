@@ -64,7 +64,12 @@
           {
             "type": "command",
             "if": "Bash(sleep *)",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/work-loop/scripts/command-guard.js\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/work-loop/scripts/command-guard.js\" wait"
+          },
+          {
+            "type": "command",
+            "if": "Bash(gh*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/work-loop/scripts/command-guard.js\" rebase"
           }
         ]
       },
