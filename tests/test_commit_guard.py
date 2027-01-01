@@ -804,7 +804,8 @@ class CommitGuard(unittest.TestCase):
         self.set_knobs(dashes="off")
         skills = os.path.dirname(os.path.dirname(SCRIPTS))
         copy = os.path.join(self.data, "skills", "work-loop", "scripts")
-        for skill, name in [("work-loop", "commit-guard.js"), ("work-loop", "ledger.js"), ("work-ethic", "knobs.js"),
+        for skill, name in [("work-loop", "commit-guard.js"), ("work-loop", "command-hook.js"),
+                            ("work-loop", "ledger.js"), ("work-ethic", "knobs.js"),
                             ("terse-replies", "terse-reminder.js")]:
             folder = os.path.join(self.data, "skills", skill, "scripts")
             os.makedirs(folder, exist_ok=True)
