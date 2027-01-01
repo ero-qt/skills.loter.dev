@@ -44,7 +44,7 @@ The plugin's hooks run for the whole session, whether this skill is loaded or no
 - Before a `git commit`, `commit-guard.js` of work-loop stops a commit with a `Co-Authored-By` or generated-with line at `trailers off`, a `Signed-off-by` line or `git commit -s` at `signoff off`, a hard prose finding or a path that must never be staged. When source changed without a doc change, it stops the commit at `docs on` and warns at `docs repo`. At `runtime-subjects off` it also warns about a run-time verb at the start of the subject.
 - Before a command with a `sleep`, `command-guard.js` of work-loop stops one that only waits: a command that does nothing but sleep, a loop with a sleep in the foreground or more than 30 seconds of sleep. A loop in the background passes.
 - Before a `gh pr merge --rebase` or `gh pr update-branch --rebase`, `command-guard.js` stops the command in a repo with signed commits, because GitHub drops the signatures.
-- Before a `git push` in a repo with signed commits, `command-guard.js` stops the push when a commit by the user in it doesn't have a signature.
+- Before a `git push` in a repo with signed commits, `command-guard.js` stops the push when a commit by the user in it doesn't have a signature or when a rebase comes before it in the same command.
 
 ## Knobs
 

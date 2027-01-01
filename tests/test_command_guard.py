@@ -293,7 +293,7 @@ class GithubRebaseCheck(SignedRepoCase):
 
         self.assert_all_denied(["gh pr update-branch --rebase", "gh pr update-branch 23 --rebase",
                                 "gh pr update-branch --rebase=true 23"], "signatures", "--force-with-lease",
-                               "stages.md")
+                               "in a separate command", "stages.md")
 
     def test_gh_merge_rebase_is_denied_in_a_signed_repo(self):
         self.commit(signed=True)
@@ -621,10 +621,10 @@ class LostSignatureCheck(SignedRepoCase):
     def test_push_after_a_command_that_changes_the_branch_passes(self):
         self.commit()
 
-        self.assert_all_pass(["git rebase --force-rebase -S origin/main && git push",
-                              "git commit --amend -S --no-edit && git push", "git switch main && git push",
+        self.assert_all_pass(["git commit --amend -S --no-edit && git push", "git switch main && git push",
                               "git checkout main; git push", "git reset --hard origin/main; git push",
-                              "git pull --rebase && git push"])
+                              "git pull && git push", "git filter-branch -- main; git push",
+                              "git update-ref HEAD origin/main && git push"])
         self.assert_all_denied(["git push && git switch main"])
 
     def test_folder_of_the_push_is_checked(self):
@@ -652,6 +652,50 @@ class LostSignatureCheck(SignedRepoCase):
                 self.assert_denied(output, rule)
                 self.assertNotIn(other, output["permissionDecisionReason"])
         self.assertIsNone(self.guard(command, script_args=["rebase"]))
+
+
+@unittest.skipIf(shutil.which("node") is None, "node is not installed")
+class RebaseAndPushCheck(SignedRepoCase):
+    rule = "rebase and push"
+
+    def setUp(self):
+        super().setUp()
+        self.commit(signed=True)
+
+    def test_rebase_and_push_in_1_command_is_denied_in_a_signed_repo(self):
+        self.assert_all_denied(["git rebase main && git push --force-with-lease",
+                                "git rebase --force-rebase -S origin/main && git push",
+                                "git rebase --continue; git push origin main", "git rebase main\ngit status\ngit push",
+                                "git switch main && git rebase origin/main && git push",
+                                f"git -C {self.repo} rebase main && git push"],
+                               "Run the push as its own command")
+        self.assert_all_denied(["git rebase main; git push"], tool="PowerShell")
+        self.assert_all_denied(["x=$(git rebase main && git push)", "x=$(git rebase main); git push"])
+
+    def test_pull_with_a_rebase_and_push_in_1_command_is_denied(self):
+        self.assert_all_denied([f"git pull {option} && git push" for option in
+                                ["--rebase", "-r", "--rebase=true", "--rebase=merges", "--no-rebase --rebase"]])
+        self.assert_all_pass([f"git pull {option} && git push" for option in
+                              ["--rebase=false", "-rfalse", "--no-rebase", "--rebase --no-rebase"]])
+
+    def test_rebase_that_does_not_rewrite_the_pushed_commits_passes(self):
+        self.git("tag", "v1")
+
+        self.assert_all_pass([f"git rebase {option}; git push" for option in
+                              ["--abort", "--quit", "--show-current-patch", "--edit-todo"]])
+        self.assert_all_pass([f"git rebase main && git push {args}" for args in
+                              ["origin --delete old", "--dry-run", "--tags", "origin v1"]])
+        self.assert_all_pass(["git push && git rebase main", f"git -C {self.data} rebase main && git push",
+                              f"(cd {self.data} && git rebase main); git push", "echo 'git rebase main' && git push",
+                              "git commit -m 'Add lexer\n\ngit rebase main\n' && git push", "git rebase main",
+                              "cat > notes.md <<'EOF'\ngit rebase main\nEOF\ngit push"])
+
+    def test_rebase_and_push_in_a_repo_without_signatures_passes(self):
+        self.git("update-ref", "-d", "HEAD")
+        self.parent = ""
+        self.commit()
+
+        self.assert_all_pass(["git rebase main && git push", "git pull --rebase && git push"])
 
 
 if __name__ == "__main__":

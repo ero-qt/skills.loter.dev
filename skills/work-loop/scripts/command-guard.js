@@ -1,4 +1,4 @@
-// Runs on PreToolUse before Bash, Monitor or PowerShell runs a command and denies 3 kinds of commands, also inside
+// Runs on PreToolUse before Bash, Monitor or PowerShell runs a command and denies 4 kinds of commands, also inside
 // command substitutions.
 //
 // A command that only waits:
@@ -15,6 +15,10 @@
 // A `git push` in a repo with signed commits when a commit by the user in that push doesn't have a signature, because a
 // rebase can lose the signatures. It passes when it can't be read, when an earlier git command in the same line changes
 // what gets pushed or when the repo doesn't have any remote branches yet.
+//
+// A `git rebase` or `git pull --rebase` with a later `git push` in the same command in a repo with signed commits,
+// because the hook runs before the rebase and can't check the new commits. It passes when the push doesn't send commits
+// or runs in another folder.
 //
 // Every denial goes to slips.jsonl in the plugin data folder.
 //
@@ -56,17 +60,23 @@ const TRUE_VALUE = /^(1|t|true)$/i;
 const SIGNED_LOOKBACK = 50;
 const STAGES = path.join(__dirname, '..', 'references', 'stages.md');
 const RULE_PLACE = `The rule is under "Push and after the PR" in ${STAGES}`;
-const REBASE_INSTEAD = 'Rebase locally and push with `--force-with-lease`, or merge with `--merge`. '
-    + RULE_PLACE;
+const REBASE_INSTEAD = 'Rebase locally, then push with `--force-with-lease` in a separate command, or merge '
+    + 'with `--merge`. ' + RULE_PLACE;
 
 const PUSH_VALUE_OPTIONS = ['--exec', '--push-option', '--receive-pack', '--recurse-submodules', '--repo'];
 const PUSH_OPTIONS = [...PUSH_VALUE_OPTIONS, '--all', '--branches', '--delete', '--dry-run', '--tags'];
 // Short options can come joined, like `-fu`. The text after an `o` is the value of `-o`.
 const PUSH_WITHOUT_COMMITS = /^(--delete|--dry-run|--help|-[^-o]*[dhn].*)$/;
 const BRANCH_CHANGES = ['checkout', 'filter-branch', 'pull', 'rebase', 'reset', 'switch', 'update-ref'];
+const REBASE_WITHOUT_NEW_COMMITS = ['--abort', '--edit-todo', '--quit', '--show-current-patch'];
+const PULL_REBASE_OPTION = /^(-r|--(no-)?rebase(=|$))/;
+const PULL_WITHOUT_REBASE = /^(--no-rebase|(-r|--rebase=)(0|false|no|off))$/i;
+const PUSH_ALONE = 'Run the push as its own command after the rebase. Then the hook can check the signatures of the '
+    + 'new commits.';
 const LISTED_COMMITS = 3;
-const SIGN_AGAIN = 'Sign them again with `git rebase --force-rebase -S <base>`, then push. `<base>` is the branch that '
-    + 'theirs starts from, like `origin/main`. The remote copy of a rebased branch is the wrong base. ' + RULE_PLACE;
+const SIGN_AGAIN = 'Sign them again with `git rebase --force-rebase -S <base>`, then push in a separate command. '
+    + '`<base>` is the branch that theirs starts from, like `origin/main`. The remote copy of a rebased branch is the '
+    + 'wrong base. ' + RULE_PLACE;
 
 // Adds up the arguments of GNU sleep. Returns 0 when one of them can't be read, like a variable.
 function bashSleepSeconds(args) {
@@ -384,23 +394,45 @@ function findUnsignedCommits(dir, revisions) {
         .map(({ title }) => title);
 }
 
+// True for a `git rebase` or `git pull --rebase` that can make new commits. The last rebase option of a pull counts.
+function isRebase({ subcommand, args }) {
+    if (subcommand === 'pull') {
+        const option = args.filter((arg) => PULL_REBASE_OPTION.test(arg)).pop();
+        return option !== undefined && !PULL_WITHOUT_REBASE.test(option);
+    }
+    return subcommand === 'rebase' && !args.some((arg) => REBASE_WITHOUT_NEW_COMMITS.includes(arg));
+}
+
 function findLostSignature({ calls }) {
+    const rebasedDirs = [];
+    let branchChanged = false;
     for (const { args, dir } of calls) {
         const call = readGitCall(args, dir);
         if (!call) {
             continue;
         }
 
-        // The branch still has its old commits while the hook runs.
+        if (isRebase(call)) {
+            rebasedDirs.push(call.dir);
+        }
         if (BRANCH_CHANGES.includes(call.subcommand)
             || (call.subcommand === 'commit' && call.args.includes('--amend'))) {
-            return [];
+            branchChanged = true;
         }
         if (call.subcommand !== 'push') {
             continue;
         }
 
-        const unsigned = findUnsignedCommits(call.dir, pushedRevisions(call.dir, call.args));
+        const revisions = pushedRevisions(call.dir, call.args);
+        if (rebasedDirs.includes(call.dir) && revisions.length && isSignedRepo(call.dir)) {
+            return [hard('rebase and push', 'the command rebases and pushes in one go', PUSH_ALONE)];
+        }
+        // The branch still has its old commits while the hook runs.
+        if (branchChanged) {
+            continue;
+        }
+
+        const unsigned = findUnsignedCommits(call.dir, revisions);
         if (unsigned.length && isSignedRepo(call.dir)) {
             const listed = unsigned.slice(0, LISTED_COMMITS).map((title) => `\`${title}\``).join(', ');
             const more = unsigned.length > LISTED_COMMITS ? ` and ${unsigned.length - LISTED_COMMITS} more` : '';
