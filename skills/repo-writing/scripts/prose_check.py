@@ -9,19 +9,22 @@ Usage:
 
 Each finding prints as `where:line: kind: rule: excerpt`. A `hard` finding makes the
 exit code 1. A `check` finding needs a human look, since a regex can't tell a verb
-from a noun or a real list from a comma chain.
+from a noun or a real list from a comma chain. A `warn` finding needs the same look and
+counts as `to check`, but the commit guard shows it too.
 
 A NUL byte is always a hard finding. The rules for dashes, curly quotes, trailers and
-sign-offs (hard) and for British spelling (check) only run when the user picked them
-with a knob, and their findings end with that knob. The knobs come from
-`work-loop/knobs.json` in the git folder of the current repo, then from `knobs.json` in
-the folder of the CLAUDE_PLUGIN_DATA environment variable, or of LOTER_DATA without it.
+sign-offs (hard), for British spelling (check) and for a run-time verb at the start of
+a commit subject (warn, only the 1st line of `--text` that isn't blank) only run when
+the user picked them with a knob, and their findings end with that knob. The knobs come
+from `work-loop/knobs.json` in the git folder of the current repo, then from
+`knobs.json` in the folder of the CLAUDE_PLUGIN_DATA environment variable, or of
+LOTER_DATA without it.
 
 Then Vale runs the rules in `../vale` on the same lines when it's on PATH or at the
 path in the VALE environment variable. Its alerts print as `check` findings named
-`Tells.<Rule>`. When Vale is missing or fails, the script prints only the hard findings,
-then the reason on stderr, and exits with 2. A run with no text to check prints
-`0 hard, 0 to check` and exits with 0 without looking for Vale.
+`Tells.<Rule>`. When Vale is missing or fails, the script prints only the `hard` and
+`warn` findings, then the reason on stderr, and exits with 2. A run with no text to check
+prints `0 hard, 0 to check` and exits with 0 without looking for Vale.
 
 A 2nd pass reads whole paragraphs and the whole text for rhythm: sentence lengths,
 openers, a verb used over and over. Every file and stdin also get a line like
@@ -47,6 +50,8 @@ HARD = [
     ("curly quote", re.compile(r"[“”‘’]")),
 ]
 
+RUN_TIME_SUBJECT = "subject with a run-time verb"
+
 # The knob of each rule that the user picks, with the value that turns the rule on and the value that turns it off.
 PICKED = {
     "em or en dash": ("dashes", "off", "on"),
@@ -55,7 +60,16 @@ PICKED = {
     "sign-off": ("signoff", "off", "on"),
     "curly quote": ("curly-quotes", "off", "on"),
     "British spelling": ("spelling", "american", "british"),
+    RUN_TIME_SUBJECT: ("runtime-subjects", "off", "on"),
 }
+
+AUTOSQUASH = re.compile(r"(fixup|squash|amend)! ")
+CONVENTIONAL = re.compile(r"^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]+\))?!?: ")
+SCOPE = re.compile(r"[\w./*{}()!-]+(, ?[\w./*{}()!-]+)*: ")
+# Leaves out verbs that also describe a change to the repo, like "use", "keep", "enable" or "require".
+RUN_TIME_VERB = re.compile(
+    r"(make|allow|disallow|forbid|let|ensure|resolve|skip|handle|support|prevent|avoid|return|detect|respect|honou?r|"
+    r"accept|reject|validate|warn|treat|fail|retry|throw|raise|don['\u2019]t)(?!\S)", re.I)
 
 
 def spelling_pattern(stems, ending, shared):
@@ -284,6 +298,29 @@ def check_line(where, number, text, markdown, findings, comment=False, staged=Fa
             matches = [word for word in matches if is_british(word)]
         if matches:
             findings.append((where, number, "check", rule, text.strip()))
+
+
+def find_prefix(subject):
+    """Returns the match of a conventional or scope prefix like `feat(parser): ` or `parser: `, or None."""
+    return CONVENTIONAL.match(subject) or SCOPE.match(subject)
+
+
+def starts_with_run_time_verb(subject):
+    """Returns whether the first word after the prefix is a run-time verb.
+
+    An autosquash subject never counts, because it has to match the subject of its target.
+    """
+    prefix = find_prefix(subject)
+    return not AUTOSQUASH.match(subject) and bool(RUN_TIME_VERB.match(subject, prefix.end() if prefix else 0))
+
+
+def check_subject(text, findings):
+    """Flags a commit subject whose first word is a verb for what the code does at run time."""
+    # git drops the blank lines at the start of a message
+    number, subject = next(((number, line.strip()) for number, line in enumerate(text.splitlines(), 1)
+                            if line.strip()), (1, ""))
+    if starts_with_run_time_verb(subject):
+        findings.append(("<text>", number, "warn", RUN_TIME_SUBJECT, subject))
 
 
 def long_table_cell(prose):
@@ -616,6 +653,11 @@ def explain(rule):
     return None
 
 
+def prints_before_vale(finding):
+    """Returns whether the commit guard reads a finding, so a Vale that hangs or crashes can't hide it."""
+    return finding[2] != "check"
+
+
 def print_finding(finding):
     where, number, kind, rule, excerpt = finding
     knob = " (`{} {}`)".format(*PICKED[rule]) if rule in PICKED else ""
@@ -639,7 +681,9 @@ def main(args):
     elif args[0] == "--staged":
         texts = check_staged(findings)
     elif args[0] == "--text":
-        texts.append(Text("<text>", check_text("<text>", " ".join(args[1:]), False, findings), density=False))
+        text = " ".join(args[1:])
+        texts.append(Text("<text>", check_text("<text>", text, False, findings), density=False))
+        check_subject(text, findings)
     else:
         for path in args:
             with open(path, encoding="utf-8", errors="replace") as file:
@@ -654,10 +698,8 @@ def main(args):
         print("0 hard, 0 to check")
         return 0
 
-    # The hard findings print before Vale runs, so a Vale that hangs or crashes can't hide them.
-    for finding in findings:
-        if finding[2] == "hard":
-            print_finding(finding)
+    for finding in filter(prints_before_vale, findings):
+        print_finding(finding)
     sys.stdout.flush()
 
     # Stops before the summary line when Vale is missing or fails, because a run without Vale's rules would pass as
@@ -675,7 +717,7 @@ def main(args):
     for finding in findings:
         order.setdefault(finding[0], len(order))
     for finding in sorted(findings, key=lambda finding: (order[finding[0]], finding[1])):
-        if finding[2] != "hard":
+        if not prints_before_vale(finding):
             print_finding(finding)
     for text in texts:
         line = text.density and density(text.where, text.lines, findings)

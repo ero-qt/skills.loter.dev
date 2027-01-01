@@ -31,9 +31,7 @@ NEWEST_TAGS = 20
 Commit = collections.namedtuple("Commit", "author subject body trailers signoffs")
 COMMIT_FORMAT = "%an %ae%x00%s%x00%b%x00%(trailers:only)%x00%(trailers:key=Signed-off-by)"
 BOT = re.compile(r"\bbot\b", re.I)
-SKIPPED = re.compile(r"(fixup|squash|amend)! |revert\b|v?\d+(\.\d+)+\S*$", re.I)
-CONVENTIONAL = re.compile(r"(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]+\))?!?: ")
-SCOPE = re.compile(r"[\w./*{}()!-]+(, ?[\w./*{}()!-]+)*: ")
+SKIPPED = re.compile(prose_check.AUTOSQUASH.pattern + r"|revert\b|v?\d+(\.\d+)+\S*$", re.I)
 PULL_REQUEST = re.compile(r"\(#\d+\)$")
 
 PROSE_FILES = prose_check.PROSE_FILES + (".adoc",)
@@ -162,8 +160,8 @@ def find_spelling(texts):
 
 
 def subject_form(subject):
-    conventional = CONVENTIONAL.match(subject)
-    prefix = conventional or SCOPE.match(subject)
+    conventional = prose_check.CONVENTIONAL.match(subject)
+    prefix = prose_check.find_prefix(subject)
     first = subject[prefix.end() if prefix else 0:][:1]
     case = "lower" if first.islower() else "capital" if first.isupper() else "other"
     return f"{'conventional' if conventional else 'scope' if prefix else 'plain'} {case}"

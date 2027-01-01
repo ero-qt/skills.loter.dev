@@ -50,6 +50,7 @@ const KNOBS = {
     dashes: { values: ['on', 'off'] },
     'curly-quotes': { values: ['on', 'off'] },
     spelling: { values: ['american', 'british'] },
+    'runtime-subjects': { values: ['on', 'off'] },
 };
 const ALWAYS_SHOWN = ['terse', 'autonomy'];
 const RELOAD_ORDER = ['terse-replies', 'repo-writing', 'code-comments', 'work-loop'];

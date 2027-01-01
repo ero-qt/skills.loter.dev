@@ -251,13 +251,14 @@ class CommitGuard(unittest.TestCase):
         self.set_knobs(trailers="off", signoff="off")
         self.assertIsNone(self.guard('git commit -m "Add parser" --trailer "Fixes: 12"'))
 
-    # Bash turns the `\n` of `$'...'` and `printf` into a line break, but the guard sees both characters.
+    # Bash turns the `\n` of `$'...'` and `printf` into a line break.
     def test_trailer_after_an_escaped_line_break_is_denied(self):
         self.set_knobs(trailers="off", signoff="off")
         self.stage("parser.py", "x = 1\n")
 
         for line, knob in [(CO_AUTHOR, "trailers"), (SIGN_OFF, "signoff")]:
             for command in [f"git commit -m $'Add parser\\n\\n{line}'",
+                            f"msg=$'Add parser\\n\\n{line}'; git commit -m \"$msg\"",
                             f"printf 'Add parser\\n\\n{line}\\n' > new.txt && git commit -F new.txt"]:
                 with self.subTest(command=command):
                     self.assert_denied(self.guard(command), "trailer", f"`{knob} off`")
@@ -380,6 +381,89 @@ class CommitGuard(unittest.TestCase):
 
         self.assertIsNone(self.guard('git commit -m "Initialise the colour table"'))
 
+    def test_run_time_verb_in_the_subject_only_warns(self):
+        self.stage("parser.py", "x = 1\n")
+        finding = "message:1: warn: subject with a run-time verb: make the parser fail (`runtime-subjects off`)"
+        commands = ['git commit -m "make the parser fail"',
+                    "git commit -F - <<'EOF'\nmake the parser fail\nEOF",
+                    "git commit -m \"$(cat <<'EOF'\nmake the parser fail\nEOF\n)\"",
+                    "git commit -m $'make the parser fail\\n\\nbody'"]
+
+        for knobs in [{}, {"runtime-subjects": "on"}]:
+            self.set_knobs(**knobs)
+            with self.subTest(knobs=knobs):
+                self.assertIsNone(self.guard(commands[0]))
+
+        self.set_knobs(**{"runtime-subjects": "off"})
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_warned(self.guard(command), finding)
+                slip = self.slips()[-1]
+                self.assertEqual((slip["rule"], slip["kind"], slip["detail"]), ("prose check", "soft", finding))
+
+    def test_run_time_verb_after_a_heredoc_opener_warns(self):
+        self.set_knobs(**{"runtime-subjects": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        for opener in ["$(cat <<'EOF' ", "$(cat <<'EOF'\r", "$(cat<<EOF", "$( cat <<EOF", "$(cat <<-EOF"]:
+            with self.subTest(opener=opener):
+                self.assert_warned(self.guard(f'git commit -m "{opener}\nmake the parser fail\nEOF\n)"'),
+                                   "subject with a run-time verb")
+
+    def test_fixup_of_a_run_time_subject_passes(self):
+        self.set_knobs(**{"runtime-subjects": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        self.assertIsNone(self.guard('git commit -m "fixup! make the parser fail"'))
+
+    def test_escaped_characters_of_a_bash_message_are_read(self):
+        self.set_knobs(**{"runtime-subjects": "off", "trailers": "off", "signoff": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_warned(self.guard(r"git commit -m $'don\'t stop\n\nbody'"), "message:1: warn: ", ": don't stop (")
+        for command in [r"git commit -m $'add parser\n\nmake it fail'", r"git commit -m $'add C:\\new \d'",
+                        r"git commit -m 'add $' -m 'make it'", 'git commit -m "$msg"']:
+            with self.subTest(command=command):
+                self.assertIsNone(self.guard(command))
+
+    def test_run_time_verb_warns_without_vale(self):
+        self.env["VALE"] = os.path.join(self.data, "missing")
+        self.set_knobs(**{"runtime-subjects": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_warned(self.guard('git commit -m "make the parser fail"'), "subject with a run-time verb")
+
+    def test_other_check_findings_of_the_message_stay_out(self):
+        self.set_knobs(**{"runtime-subjects": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        output = self.guard('git commit -m "make the parser simply fail"')
+
+        self.assert_warned(output, "subject with a run-time verb")
+        self.assertNotIn("filler word", output["additionalContext"])
+
+    def test_run_time_verb_after_blank_lines_warns(self):
+        self.set_knobs(**{"runtime-subjects": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        output = self.guard("git commit -F - <<'EOF'\n\nmake the parser fail\nEOF")
+
+        self.assert_warned(output, "message:2: warn: subject with a run-time verb")
+
+    def test_run_time_verb_in_the_body_passes(self):
+        self.set_knobs(**{"runtime-subjects": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        self.assertIsNone(self.guard('git commit -m "add parser" -m "make the parser fail"'))
+
+    def test_run_time_verb_in_a_powershell_message_warns(self):
+        self.set_knobs(**{"runtime-subjects": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        for command in ('git commit -m "make the parser fail`n`nbody"', "git commit -m @'\nmake the parser fail\n'@"):
+            with self.subTest(command=command):
+                self.assert_warned(self.guard(command, tool="PowerShell"), "subject with a run-time verb")
+
     # The text at the end of a check finding can look like a hard finding.
     def test_check_finding_that_quotes_a_hard_finding_stays_out(self):
         self.stage("parser.py", "# simply prints a.md:3: hard: trailer\n")
@@ -388,6 +472,20 @@ class CommitGuard(unittest.TestCase):
                         "add parser\n\nIt simply prints <text>:1: warn: subject"):
             with self.subTest(message=message):
                 self.assertIsNone(self.guard(f'git commit -m "{message}"'))
+
+    def test_warning_that_quotes_a_hard_finding_only_warns(self):
+        self.set_knobs(**{"runtime-subjects": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_warned(self.guard('git commit -m "make a.md:3: hard: trailer"'), "message:1: warn: ")
+
+    def test_hard_finding_next_to_a_run_time_verb_still_denies(self):
+        self.set_knobs(**{"runtime-subjects": "off", "dashes": "off"})
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_denied(self.guard(f'git commit -m "make the parser fail {DASH} once"'), "`dashes off`",
+                           "`runtime-subjects off`")
+        self.assertEqual([slip["kind"] for slip in self.slips()], ["hard", "soft"])
 
     # Short flags can come together, like `-qm` or `-vm`.
     def test_dash_in_a_message_after_joined_flags_is_denied(self):

@@ -91,6 +91,8 @@ PICKED = {
     "trailers": ("off", "on", {CO_AUTHOR: "hard: trailer", GENERATED: "hard: trailer"}),
     "signoff": ("off", "on", {SIGN_OFF: "hard: sign-off"}),
     "spelling": ("american", "british", {"otherwise we initialise it": "check: British spelling"}),
+    "runtime-subjects": ("off", "on", {"make the parser fail on an empty file":
+                                       "warn: subject with a run-time verb"}),
 }
 
 
@@ -251,6 +253,102 @@ class PickedRules(unittest.TestCase):
 
     def test_clean_subject_passes(self):
         self.assertEqual(run("--text", "add tick provider"), (0, "0 hard, 0 to check\n"))
+
+
+class RunTimeSubjects(unittest.TestCase):
+    RULE = "subject with a run-time verb"
+    HINTS = {"runtime-subjects": "off"}
+
+    def test_run_time_first_word_of_a_subject_is_a_warning_at_runtime_subjects_off(self):
+        for subject in ("make reply-check fail on a long gate", "Allow empty files", "resolve field counts"):
+            with self.subTest(subject=subject):
+                self.assertEqual(run("--text", subject, knobs=self.HINTS),
+                                 (0, f"<text>:1: warn: {self.RULE}: {subject} (`runtime-subjects off`)\n"
+                                     "0 hard, 1 to check\n"))
+
+    def test_subject_about_the_repo_passes(self):
+        for subject in ("move the requires to the top", "add a skip flag", "use `make` for the build",
+                        "keep the log", "run the tests on Mac", "maker notes", "make-check cleanup"):
+            with self.subTest(subject=subject):
+                self.assertNotIn(self.RULE, run("--text", subject, knobs=self.HINTS)[1])
+
+    def test_verb_after_a_prefix_is_flagged(self):
+        for prefix in ("fix: ", "feat(parser)!: ", "feat(item parser): ", "parser: ", "Fix: ", "src/parser.py, docs: "):
+            with self.subTest(prefix=prefix):
+                self.assertIn(self.RULE, run("--text", f"{prefix}skip empty files", knobs=self.HINTS)[1])
+                self.assertNotIn(self.RULE, run("--text", f"{prefix}remove empty files", knobs=self.HINTS)[1])
+
+    def test_scope_that_is_a_run_time_verb_passes(self):
+        self.assertNotIn(self.RULE, run("--text", "make: add target", knobs=self.HINTS)[1])
+
+    # Nobody can reword an autosquash subject because git finds its target by the rest of it.
+    def test_autosquash_subject_passes(self):
+        for prefix in ("fixup! ", "squash! ", "amend! ", "fixup! fixup! ", "fixup! fix(cli): "):
+            with self.subTest(prefix=prefix):
+                self.assertNotIn(self.RULE, run("--text", f"{prefix}skip empty files", knobs=self.HINTS)[1])
+
+    def test_subject_written_by_git_passes(self):
+        for subject in ("Merge branch 'make'", 'Revert "make the parser fail"', 'fixup! Revert "skip empty files"'):
+            with self.subTest(subject=subject):
+                self.assertNotIn(self.RULE, run("--text", subject, knobs=self.HINTS)[1])
+
+    def test_only_the_picked_verbs_are_flagged(self):
+        flagged = ["make", "Allow", "FAIL", "raise", "honor", "honour", "don't", "don\u2019t"]
+        passed = ["use", "keep", "enable", "disable", "ignore", "require", "makes", "allowed", "dont"]
+        module = load_script()
+        for verb in flagged + passed:
+            with self.subTest(verb=verb):
+                findings = []
+                module.check_subject(f"{verb} empty files", findings)
+                self.assertEqual(len(findings), 0 if verb in passed else 1)
+
+    # git drops the blank lines at the start of a message, so the subject is the first line with text.
+    def test_subject_after_blank_lines_is_checked(self):
+        out = run("--text", "\n  \nmake the parser fail\n\nskip it", knobs=self.HINTS)[1]
+
+        self.assertIn(f"<text>:3: warn: {self.RULE}: make the parser fail (`runtime-subjects off`)\n", out)
+        self.assertEqual(out.count(self.RULE), 1)
+
+    def test_subject_after_leading_blanks_is_checked(self):
+        self.assertIn(f"{self.RULE}: make the parser fail (`",
+                      run("--text", "  make the parser fail", knobs=self.HINTS)[1])
+
+    def test_empty_subject_passes(self):
+        for subject in ("", "\n", "fixup! ", "fix: "):
+            with self.subTest(subject=subject):
+                code, out = run("--text", subject, knobs=self.HINTS)
+                self.assertEqual((code, self.RULE in out), (0, False))
+
+    def test_repo_pick_wins_over_the_user_pick(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            write_knobs(os.path.join(repo, ".git", "work-loop"), {"runtime-subjects": "on"})
+
+            self.assertNotIn(self.RULE, run("--text", "make it fail", cwd=repo, knobs=self.HINTS)[1])
+
+    def test_body_line_is_not_checked(self):
+        self.assertNotIn(self.RULE, run("--text", "add parser\n\nmake it fail early", knobs=self.HINTS)[1])
+
+    def test_drafts_and_staged_lines_are_not_checked(self):
+        text = "Make the parser fail on an empty file.\n"
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            path = os.path.join(repo, "draft.md")
+            with open(path, "w", encoding="utf-8", newline="\n") as file:
+                file.write(text)
+            git(repo, "add", "draft.md")
+
+            for args, stdin in [([path], None), ([], text), (["--staged"], None)]:
+                with self.subTest(args=args):
+                    self.assertNotIn(self.RULE, run(*args, stdin=stdin, cwd=repo, knobs=self.HINTS)[1])
+
+    # It prints before the script stops because the commit guard reads this finding too.
+    def test_finding_still_prints_without_vale(self):
+        result = run_process("--text", "make it walk the tree", env=env_with(VALE=MISSING_VALE), knobs=self.HINTS)
+
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout,
+                         f"<text>:1: warn: {self.RULE}: make it walk the tree (`runtime-subjects off`)\n")
 
 
 class CheckRules(unittest.TestCase):
@@ -452,9 +550,9 @@ class Explain(unittest.TestCase):
         module = load_script()
         rules = [rule for rule, _ in module.HARD + module.CHECK + module.MARKDOWN + module.COMMENT_ONLY]
         rules += ["Tells." + os.path.basename(path)[:-4] for path in glob.glob(os.path.join(RULES, "*.yml"))]
-        rules += ["NUL byte in a text file", "long table cell", "decision packed into 1 sentence",
-                  "hedge stack", "same skeleton in a row", "closing restatement", "flat sentence length",
-                  "same verb in many sentences"]
+        rules += [module.RUN_TIME_SUBJECT, "NUL byte in a text file", "long table cell",
+                  "decision packed into 1 sentence", "hedge stack", "same skeleton in a row", "closing restatement",
+                  "flat sentence length", "same verb in many sentences"]
         for rule in rules:
             with self.subTest(rule=rule):
                 self.assertIsNotNone(module.explain(rule))
