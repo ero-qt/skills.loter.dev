@@ -42,7 +42,7 @@ SKILL.md picks the workflow by the size of the commit, or by the largest commit 
 
 ## State check
 
-`state.sh` fetches and prints the branch, the tree, a missing upstream and how far the branch is behind its base. Then it lists open PRs and issues from everyone that match the words, the user's own PRs and the CI checks of the current branch's PR. Exit code 2 means `gh` is signed out or missing, 3 means the remote isn't on GitHub.
+`state.sh` fetches and prints the branch, the tree, a missing upstream and how far the branch is behind its base. It also lists every other local branch that isn't merged into the base and is behind it. A squash-merged branch is in that list too. Delete a branch whose work is already merged, as the `cleanup` knob says, and rebase the others by the rules under [Push and after the PR](#push-and-after-the-pr). Then it lists open PRs and issues from everyone that match the words, the user's own PRs and the CI checks of the current branch's PR. Exit code 2 means `gh` is signed out or missing, 3 means the remote isn't on GitHub.
 
 ## Research
 
