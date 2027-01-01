@@ -13,7 +13,9 @@
 //                                             After a compaction it also prints the skills to reload
 //                                             and the path of work-loop's cycle.md. After a
 //                                             compaction, a resume or a fork it prints the house brief
-//                                             and the newest ledger record. Auto mode ends at any session
+//                                             and the newest ledger record. In a repo without a house
+//                                             brief, every session start prints a line that points at the
+//                                             setup in cycle.md. Auto mode ends at any session
 //                                             start but a compaction. The hook also exports the data
 //                                             folder as LOTER_DATA to the Bash commands of the session
 //     node knobs.js show [--json]             print the knobs in effect
@@ -282,14 +284,27 @@ function runPrompt(context, event) {
     print('UserPromptSubmit', [ended ? 'auto ended: another repo' : '', changed ? knobLine(readKnobs(context)) : '', slipped]);
 }
 
-function resumeLines(cwd) {
+function repoLines(cwd, source) {
     const repo = repoFile(cwd);
-    const house = repo && path.join(path.dirname(repo), 'house.md');
-    const last = repo && lastLine(cwd);
-    return [
-        house && fs.existsSync(house) ? `house brief: read ${house} before the next action` : '',
-        last ? `ledger: ${last}` : '',
-    ];
+    if (!repo) {
+        return [];
+    }
+
+    const resumed = ['compact', 'resume', 'fork'].includes(source);
+    const house = path.join(path.dirname(repo), 'house.md');
+    const last = resumed && lastLine(cwd);
+
+    let houseLine = '';
+    if (!fs.existsSync(house)) {
+        // The reload line of a compaction already has the full path.
+        const cycle = source === 'compact' ? path.basename(CYCLE_PATH) : CYCLE_PATH;
+        houseLine = `house brief: none yet, read "Setup" in ${cycle} before any work on the repo `
+            + "(a plain question doesn't need it)";
+    } else if (resumed) {
+        houseLine = `house brief: read ${house} before the next action`;
+    }
+
+    return [houseLine, last ? `ledger: ${last}` : ''];
 }
 
 // Auto mode lasts for 1 stretch of work, so it ends at any session start but a compaction.
@@ -316,9 +331,7 @@ function runSession(context, event) {
     if (event.source === 'compact') {
         lines.push(`reload: ${RELOAD_ORDER.join(', ')}, then read ${CYCLE_PATH}`);
     }
-    if (['compact', 'resume', 'fork'].includes(event.source)) {
-        lines.push(...resumeLines(context.cwd));
-    }
+    lines.push(...repoLines(context.cwd, event.source));
 
     print('SessionStart', lines);
 }
