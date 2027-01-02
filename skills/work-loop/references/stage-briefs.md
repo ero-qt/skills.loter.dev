@@ -126,7 +126,7 @@ Prompt has docs knob. Check whether repo wants docs in same commit: agents file,
 
 ## review
 
-Review staged diff, change nothing. No edit, no staging, nothing that writes files or takes long. You get only diff, spec, plan, not chat. At scope `pr`: prompt lists commits of branch, each subject counts as commit subject.
+Review staged diff, change nothing. No edit, no staging, nothing that writes files or takes long. You get only diff, spec, plan, sync answers, not chat. At scope `pr`: prompt lists commits of branch, each subject counts as commit subject.
 
 Prompt names your lens:
 

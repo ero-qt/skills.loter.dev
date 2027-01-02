@@ -543,6 +543,212 @@ class Records(unittest.TestCase):
                 self.assertEqual(proof(run("commit-l", replies=polished(docs=docs)), "docs"), expected)
 
 
+SYNC = ["CHANGELOG.md", "docs of other types", "plugin.json <- new files"]
+SYNC_DOCS = [{"file": "CHANGELOG.md", "change": "+1 line"}, {"file": "docs of other types", "none": "checked Parser"},
+             {"file": "plugin.json", "none": "no file was added"}]
+SYNC_PROOFS = ["CHANGELOG.md: +1 line", "docs of other types: none: checked Parser",
+               "plugin.json: none: no file was added"]
+
+
+def sync_proofs(output):
+    return [record["proof"] for record in output["result"]["records"] if record["stage"] == "sync"]
+
+
+# The reply of the agent that makes the docs, which is Build in commit-s and the polish of Harden in the others.
+def docs_reply(workflow, docs):
+    return replies_with(build=dict(REPLIES["build"], docs=docs)) if workflow == "commit-s" else polished(docs=docs)
+
+
+def pr_sync_replies(polish_docs=None):
+    return pr_replies(**{f"build:{number}": dict(REPLIES["build"], commit=commit, docs=SYNC_DOCS)
+                         for number, commit in enumerate(HASHES, 1)},
+                      **{"harden:polish": dict(REPLIES["harden:polish"], docs=polish_docs or SYNC_DOCS)})
+
+
+@unittest.skipIf(shutil.which("node") is None, NO_NODE)
+class Sync(unittest.TestCase):
+    def test_docs_reply_without_an_entry_for_a_sync_item_stops(self):
+        for workflow, stage in (("commit-s", "build"), ("commit-m", "harden"), ("commit-l", "harden")):
+            with self.subTest(workflow=workflow):
+                output = run(workflow, sync=SYNC, replies=docs_reply(workflow, SYNC_DOCS[:1]))
+
+                self.assertEqual(output["result"]["status"], "stopped")
+                self.assertEqual(output["result"]["stage"], stage)
+                self.assertIn("docs of other types, plugin.json", output["result"]["reason"])
+                self.assertNotIn("CHANGELOG.md", output["result"]["reason"])
+                self.assertEqual(sync_proofs(output), [])
+
+    def test_each_sync_target_gets_a_record(self):
+        for workflow in COMMIT_WORKFLOWS:
+            with self.subTest(workflow=workflow):
+                output = run(workflow, sync=SYNC, replies=docs_reply(workflow, SYNC_DOCS))
+
+                self.assertEqual(output["result"]["status"], "done")
+                self.assertEqual(sync_proofs(output), SYNC_PROOFS)
+                self.assertEqual(proof(output, "docs"), "CHANGELOG.md +1 line, docs of other types none: checked Parser, "
+                                                        "plugin.json none: no file was added")
+
+    # The other agents don't return docs entries.
+    def test_only_the_agent_that_makes_the_docs_gets_the_sync_items(self):
+        for workflow, label in (("commit-s", "build"), ("commit-m", "harden:polish"), ("commit-l", "harden:polish")):
+            output = run(workflow, sync=SYNC, replies=docs_reply(workflow, SYNC_DOCS))
+            for item in output["calls"]:
+                with self.subTest(workflow=workflow, label=item["label"]):
+                    self.assertEqual("\n- CHANGELOG.md\n- docs of other types\n- plugin.json <- new files\n" in item["prompt"],
+                                     item["label"] == label)
+                    self.assertNotIn("add sync", item["prompt"])
+
+    # A reviewer checks whether each reason is true, and the diff doesn't show the reasons.
+    def test_reviewers_get_the_sync_answers(self):
+        lines = "".join(f"\n- {answer}" for answer in SYNC_PROOFS)
+        for workflow in COMMIT_WORKFLOWS:
+            output = run(workflow, sync=SYNC, replies=docs_reply(workflow, SYNC_DOCS))
+            for item in output["calls"]:
+                with self.subTest(workflow=workflow, label=item["label"]):
+                    self.assertEqual(f"\n\nSync answers:{lines}" in item["prompt"], item["label"].startswith("review:"))
+
+    def test_absolute_path_answers_its_sync_target(self):
+        docs = [{"file": "/repo/CHANGELOG.md", "change": "+1 line"}]
+
+        self.assertEqual(sync_proofs(run("commit-s", sync=["CHANGELOG.md"], replies=docs_reply("commit-s", docs))),
+                         ["CHANGELOG.md: +1 line"])
+        output = run("commit-s", sync=["LOG.md"], replies=docs_reply("commit-s", docs))
+        self.assertIn("LOG.md", output["result"]["reason"])
+
+    # `skills/README.md` ends with `/README.md` too.
+    def test_entry_of_a_longer_sync_target_doesnt_answer_a_shorter_one(self):
+        skills = {"file": "/repo/skills/README.md", "change": "+2 lines"}
+        sync = ["README.md", "skills/README.md"]
+        output = run("commit-s", sync=sync, replies=docs_reply("commit-s", [skills]))
+
+        self.assertTrue(output["result"]["reason"].endswith(": README.md"), output["result"]["reason"])
+        docs = [skills, {"file": "/repo/README.md", "none": "internal"}]
+        self.assertEqual(sync_proofs(run("commit-s", sync=sync, replies=docs_reply("commit-s", docs))),
+                         ["README.md: none: internal", "skills/README.md: +2 lines"])
+
+    def test_exact_entry_wins_over_a_file_of_the_same_name(self):
+        docs = [{"file": "lib/README.md", "change": "+2 lines"}, {"file": "README.md", "none": "internal"}]
+
+        self.assertEqual(sync_proofs(run("commit-s", sync=["README.md"], replies=docs_reply("commit-s", docs))),
+                         ["README.md: none: internal"])
+
+    def test_sync_target_on_2_lines_needs_1_entry(self):
+        output = run("commit-s", sync=["CHANGELOG.md", "CHANGELOG.md <- new files"])
+
+        self.assertEqual(sync_proofs(output), ["CHANGELOG.md: +1 line"])
+
+    # The guard trims the lines of the list, so the workflow has to end up with the same targets.
+    def test_sync_lines_are_split_like_in_the_guard(self):
+        output = run("commit-s", sync=["  CHANGELOG.md\t<-  lib/  ", "CHANGELOG.md  "])
+
+        self.assertEqual(output["result"]["status"], "done", output["result"].get("reason"))
+        self.assertEqual(sync_proofs(output), ["CHANGELOG.md: +1 line"])
+
+    def test_windows_path_answers_its_sync_target(self):
+        docs = [{"file": "C:\\repo\\docs\\guide.md", "none": "internal"}]
+
+        self.assertEqual(sync_proofs(run("commit-s", sync=["docs/guide.md"], replies=docs_reply("commit-s", docs))),
+                         ["docs/guide.md: none: internal"])
+
+    def test_entry_without_the_leading_slash_answers_a_root_target(self):
+        for file in ("/README.md", "README.md", "/repo/README.md"):
+            with self.subTest(file=file):
+                output = run("commit-s", sync=["/README.md"],
+                             replies=docs_reply("commit-s", [{"file": file, "none": "internal"}]))
+
+                self.assertEqual(sync_proofs(output), ["/README.md: none: internal"])
+
+    def test_file_name_that_only_ends_like_a_sync_target_doesnt_answer_it(self):
+        for file in ("OLD-CHANGELOG.md", "CHANGELOG.md.bak", "changelog.md"):
+            with self.subTest(file=file):
+                output = run("commit-s", sync=["CHANGELOG.md"], replies=docs_reply("commit-s", [{"file": file, "change": "+1"}]))
+
+                self.assertEqual(output["result"]["status"], "stopped")
+
+    # The commit guard denies a `none` without a reason too, so the run stops before it writes such a record.
+    def test_sync_entry_with_an_empty_answer_stops(self):
+        for answer in ({"change": ""}, {"none": ""}, {"change": " ", "none": " "}):
+            with self.subTest(answer=answer):
+                output = run("commit-m", sync=["CHANGELOG.md"],
+                             replies=docs_reply("commit-m", [dict(answer, file="CHANGELOG.md")]))
+
+                self.assertEqual(output["result"]["status"], "stopped")
+                self.assertTrue(output["result"]["reason"].endswith(": CHANGELOG.md"), output["result"]["reason"])
+
+    def test_sync_entry_with_an_empty_change_gives_its_reason(self):
+        docs = [{"file": "CHANGELOG.md", "change": "", "none": "internal"}]
+
+        self.assertEqual(sync_proofs(run("commit-m", sync=["CHANGELOG.md"], replies=docs_reply("commit-m", docs))),
+                         ["CHANGELOG.md: none: internal"])
+
+    # The commit guard ignores the list at docs off.
+    def test_docs_off_ignores_the_sync_items(self):
+        for workflow in COMMIT_WORKFLOWS:
+            with self.subTest(workflow=workflow):
+                replies = docs_reply(workflow, [])
+                self.assertEqual(run(workflow, docs="off", sync=SYNC, replies=replies),
+                                 run(workflow, docs="off", replies=replies))
+
+    def test_empty_sync_list_changes_nothing(self):
+        for workflow in COMMIT_WORKFLOWS + PR_WORKFLOWS:
+            with self.subTest(workflow=workflow):
+                plain = full_run(workflow)
+                replies = pr_replies() if workflow in PR_WORKFLOWS else REPLIES
+                self.assertEqual(run(workflow, sync=[], commits=SERIES, replies=replies), plain)
+                self.assertEqual(sync_proofs(plain), [])
+                for item in plain["calls"]:
+                    self.assertNotIn("Sync items", item["prompt"])
+                    self.assertNotIn("Sync answers", item["prompt"])
+
+    # Every writing agent of a pr workflow commits by itself, so it writes the records the guard reads. A record
+    # that the driver writes after the run would count for its next commit.
+    def test_pr_agents_record_their_sync_answers_themselves(self):
+        for workflow in PR_WORKFLOWS:
+            with self.subTest(workflow=workflow):
+                output = run_pr(workflow, sync=SYNC, replies=pr_sync_replies())
+
+                for number in (1, 2, 3):
+                    self.assertIn("- plugin.json <- new files\n", call(output, f"build:{number}")["prompt"])
+                for item in output["calls"]:
+                    writes = item["label"].split(":")[0] in ("build", "harden", "fix")
+                    self.assertEqual('ledger.js add sync "<target>: <answer>"' in item["prompt"], writes,
+                                     item["label"])
+                self.assertEqual(sync_proofs(output), [])
+
+    def test_pr_build_without_an_entry_for_a_sync_item_stops(self):
+        output = run_pr(sync=["CHANGELOG.md", "README.md"])
+
+        self.assertEqual(output["result"]["stage"], "build")
+        self.assertTrue(output["result"]["reason"].startswith("build:1: "), output["result"]["reason"])
+        self.assertIn("README.md", output["result"]["reason"])
+        self.assertNotIn("build:2", labels(output))
+
+    def test_pr_docs_pass_gets_the_sync_items_and_stops_without_an_entry(self):
+        for workflow in PR_WORKFLOWS:
+            with self.subTest(workflow=workflow):
+                output = run_pr(workflow, sync=SYNC, replies=pr_sync_replies(SYNC_DOCS[:1]))
+
+                self.assertIn("\n- CHANGELOG.md\n- docs of other types\n- plugin.json <- new files\n",
+                              call(output, "harden:polish")["prompt"])
+                self.assertEqual(output["result"]["stage"], "harden")
+                self.assertTrue(output["result"]["reason"].endswith(": docs of other types, plugin.json"),
+                                output["result"]["reason"])
+                self.assertEqual(labels(output)[-1], "harden:polish")
+
+    def test_pr_reviewers_get_the_sync_answers_of_each_commit_and_the_docs_pass(self):
+        answers = [{"file": target, "none": "already in sync"} for target in ("CHANGELOG.md", "docs of other types",
+                                                                              "plugin.json")]
+        lines = "".join(f"\n- {answer}" for answer in SYNC_PROOFS)
+        polish = "".join(f"\n- {answer['file']}: none: already in sync" for answer in answers)
+        builds = "".join(f"\nCommit {number}/3 {commit}:{lines}" for number, commit in enumerate(HASHES, 1))
+        for workflow in PR_WORKFLOWS:
+            output = run_pr(workflow, sync=SYNC, replies=pr_sync_replies(answers))
+            for item in output["calls"]:
+                with self.subTest(workflow=workflow, label=item["label"]):
+                    self.assertEqual(f"\n\nSync answers:{builds}\nDocs pass:{polish}" in item["prompt"],
+                                     item["label"].startswith("review:"))
+
+
 @unittest.skipIf(shutil.which("node") is None, NO_NODE)
 class Stops(unittest.TestCase):
     def test_build_without_a_failing_test_stops_before_the_attack(self):

@@ -20,10 +20,11 @@ const CONFIG = {
 }
 
 // args: subject of the commit in the commit workflows, commits ([{subject}] in order) in the pr workflows, docs (the
-// docs knob: `repo`, `on` or `off`), spec, houseBrief, briefs (path of stage-briefs.md), ci (commands), base, ui (true when
-// the change touches a UI), tests (`affected` narrows the test runs of the writing stages to the touched area, the
-// default runs every CI command), models ({review, work}, each {model, effort}) and resumeNotes ({<label or stage>:
-// note} for each agent that stopped).
+// docs knob: `repo`, `on` or `off`), sync (the items of the repo's `sync` list, each `<target>` or
+// `<target> <- <trigger>`, ignored at docs off), spec, houseBrief, briefs (path of stage-briefs.md), ci (commands), base,
+// ui (true when the change touches a UI), tests (`affected` narrows the test runs of the writing stages to the touched
+// area, the default runs every CI command), models ({review, work}, each {model, effort}) and resumeNotes ({<label or
+// stage>: note} for each agent that stopped).
 // Returns {status, records, nits}, in the pr workflows also commits ([{subject, hash}]), plus {stage, reason} on a stop.
 // The driver shows the nits in the gate. The script can't write files, so the driver writes each record to the ledger.
 
@@ -144,6 +145,12 @@ function inputs(stage, plan, label = stage) {
   if (args.tests === 'affected' && WRITING.includes(stage)) {
     lines.push('Tests: affected')
   }
+  // The guard checks each commit of an agent in a pr workflow before the driver can write a record.
+  if (scope === 'pr' && syncItems.length && WRITING.includes(stage)) {
+    lines.push('Before each commit, in own command, record answer of each item of `.git/work-loop/sync` without '
+      + 'staged change yourself: `node <skills>/work-loop/scripts/ledger.js add sync "<target>: <answer>"`. Answer = change '
+      + 'or `none: <reason>`. Denial of guard has exact command.')
+  }
   if (plan) {
     lines.push(`Plan:\n${JSON.stringify(plan, null, 2)}`)
   }
@@ -195,6 +202,36 @@ function docsProof(entries) {
     : `none: ${entries.map((entry) => `${entry.file}: ${entry.none}`).join(', ')}`
 }
 
+// Pairs each sync target with the text of its docs entry. `answer` is empty for a target without an entry or with an
+// empty text. Also takes a path that ends with the target because agents often return absolute paths, on Windows with
+// backslashes. The longest target that fits counts, and an entry with exactly the target wins.
+function syncAnswers(entries) {
+  const byLength = [...syncTargets].sort((a, b) => b.length - a.length)
+  const targetOf = (file) => byLength.find((target) =>
+    `/${file.replace(/\\/g, '/')}`.endsWith(`/${target.replace(/^\//, '')}`))
+  return syncTargets.map((target) => {
+    const own = entries.filter((entry) => targetOf(entry.file) === target)
+    const { change = '', none = '' } = own.find((entry) => entry.file === target) || own[0] || {}
+    return { target, answer: change.trim() || (none.trim() && `none: ${none.trim()}`) }
+  })
+}
+
+function missingSync(entries) {
+  return syncAnswers(entries).filter(({ answer }) => !answer).map(({ target }) => target).join(', ')
+}
+
+// Keeps the sync answers of a docs pass for the reviewers and, in the commit workflows, for the ledger. `place` heads
+// the answers in a pr workflow, where the agents write the records themselves.
+function keepSync(entries, place) {
+  const answers = syncAnswers(entries).map(({ target, answer }) => `${target}: ${answer}`)
+  if (scope !== 'pr') {
+    answers.forEach((answer) => record('sync', answer))
+  } else if (answers.length) {
+    syncReview.push(`${place}:`)
+  }
+  syncReview.push(...answers.map((answer) => `- ${answer}`))
+}
+
 const models = args.models || {}
 const series = scope === 'pr' ? args.commits : null
 
@@ -211,6 +248,17 @@ if (!Array.isArray(args.ci) || args.ci.length === 0) {
 if (!(models.review && models.review.model)) {
   return stop('start', 'plan and review agents need the review model by name in models.review.model')
 }
+
+// The commit guard ignores the list at docs off too.
+const syncItems = docs === 'off' ? [] : args.sync || []
+const syncTargets = [...new Set(syncItems.map((item) => item.trim().split(/\s+<-\s+/)[0]))]
+const syncLines = syncItems.length
+  ? [`Sync items (\`<target>\` or \`<target> <- <trigger>\`):\n${syncItems.map((item) => `- ${item}`).join('\n')}\n`
+    + 'Return 1 `docs` entry per item, `file` = its target word for word. Item doesn\'t apply to change: `none` with reason, '
+    + 'like `no file was added`. Target isn\'t path, like `docs of other types`: answer says what was checked.']
+  : []
+// The lines of the `Sync answers:` part of each review prompt.
+const syncReview = []
 
 // Without a plan stage the spec is the plan.
 let plan = null
@@ -242,7 +290,7 @@ for (const [index, commit] of builds.entries()) {
     extra.push(`Build commit ${place}: ${commit.subject}. Commit it with that subject.`)
   }
   if (buildMakesDocs) {
-    extra.push(`Docs: ${docs}. ${scope === 'pr' ? 'Each commit of series gets own doc change' : 'Run has no Harden stage'}: also make doc change by "docs" part of "harden", return \`docs\`.`)
+    extra.push(`Docs: ${docs}. ${scope === 'pr' ? 'Each commit of series gets own doc change' : 'Run has no Harden stage'}: also make doc change by "docs" part of "harden", return \`docs\`.`, ...syncLines)
   }
   const built = await agent([inputs('build', plan, label), ...extra].join('\n\n'), options('build', label))
   if (!built) {
@@ -257,6 +305,10 @@ for (const [index, commit] of builds.entries()) {
   if (buildMakesDocs && !(built.docs && built.docs.length)) {
     return stop('build', `${which}no docs entry came back`)
   }
+  const missing = buildMakesDocs && missingSync(built.docs)
+  if (missing) {
+    return stop('build', `${which}no docs entry for the sync items: ${missing}`)
+  }
   if (scope === 'pr' && !built.commit) {
     return stop('build', `${which}the agent didn't commit`)
   }
@@ -264,6 +316,7 @@ for (const [index, commit] of builds.entries()) {
   record('build', `${tag}fails: ${built.assertion.trim()}; passes: ${lastLines(built.commands)}`)
   if (buildMakesDocs) {
     record('docs', `${scope === 'pr' ? `${place} ` : ''}${docsProof(built.docs)}`)
+    keepSync(built.docs, `Commit ${place} ${built.commit}`)
   }
   if (scope === 'pr') {
     hashes.push(built.commit)
@@ -290,8 +343,8 @@ if (runs('harden')) {
     return stop('harden', `CI commands fail after the attack${reasonSuffix(attack)}`)
   }
   const passes = CONFIG.polish.filter((pass) => pass !== 'docs' || docs !== 'off')
-  const polished = await agent(`${inputs('harden', plan, 'harden:polish')}\n\nPasses: ${passes.join(', ')}\nDocs: ${docs}`,
-    options('harden', 'harden:polish', SCHEMAS.polish))
+  const polishLines = [inputs('harden', plan, 'harden:polish'), `Passes: ${passes.join(', ')}\nDocs: ${docs}`, ...syncLines]
+  const polished = await agent(polishLines.join('\n\n'), options('harden', 'harden:polish', SCHEMAS.polish))
   if (!polished) {
     return stop('harden', "the polish agent didn't return")
   }
@@ -304,6 +357,10 @@ if (runs('harden')) {
   if (passes.includes('docs') && polished.docs.length === 0) {
     return stop('harden', 'the docs pass returned no entry')
   }
+  const missing = missingSync(polished.docs)
+  if (missing) {
+    return stop('harden', `the docs pass returned no entry for the sync items: ${missing}`)
+  }
   const { style } = polished
   record('harden', [
     `+${attack.testsAdded} tests, ${attack.bugsFixed.length} bugs fixed, ${attack.survived.length} attacks survived`,
@@ -312,12 +369,15 @@ if (runs('harden')) {
   ].join('; '))
   if (passes.includes('docs')) {
     record('docs', docsProof(polished.docs))
+    keepSync(polished.docs, 'Docs pass')
   }
 }
 
 enter('Review')
+const answerLines = syncReview.length ? [`Sync answers:\n${syncReview.join('\n')}`] : []
 const reviews = await parallel(CONFIG.lenses.map((lens) => () =>
-  agent(`${inputs('review', plan, `review:${lens}`)}\n\nLens: ${lens}`, options('review', `review:${lens}`))))
+  agent([inputs('review', plan, `review:${lens}`), ...answerLines, `Lens: ${lens}`].join('\n\n'),
+    options('review', `review:${lens}`))))
 if (reviews.some((review) => !review)) {
   return stop('review', "a review agent didn't return")
 }

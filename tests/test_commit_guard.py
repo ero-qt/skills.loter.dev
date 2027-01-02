@@ -771,6 +771,19 @@ class CommitGuard(RepoGuardCase):
         self.ledger("sync", "readme.md: reworded")
         self.assertIsNone(self.guard())
 
+    # The guard and the workflows both read the items of the list and the form of a `sync` record.
+    def test_sync_records_of_a_workflow_answer_the_list(self):
+        lines = ["readme.md", "  docs/guide.md\t<-  *.py ", "docs of `Parser`, other: types <- new files"]
+        self.sync_list(*lines)
+        self.stage("parser.py", "x = 1\n")
+        self.assert_denied(self.guard(), "readme.md: none:", "docs/guide.md: none:", "other: types: none:")
+
+        docs = [{"file": "/repo/readme.md", "none": "internal rename"}, {"file": "docs/guide.md", "none": "no new option"},
+                {"file": "docs of `Parser`, other: types", "none": "checked Parser"}]
+        for record in run("commit-m", sync=lines, replies=polished(docs=docs))["result"]["records"]:
+            self.ledger(record["stage"], record["proof"])
+        self.assertIsNone(self.guard())
+
     def test_ledger_record_that_doesnt_fit_the_sync_item_doesnt_count(self):
         self.sync_list("readme.md")
         self.stage("parser.py", "x = 1\n")
