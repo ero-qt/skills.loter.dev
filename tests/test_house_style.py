@@ -329,6 +329,47 @@ class HouseStyleTest(unittest.TestCase):
                 self.assertIn(f"tags: found {form} ({form} {len(tags)})", self.read_style())
                 self.git("tag", "-d", *tags)
 
+    def test_tracked_changelog_readme_and_editor_settings_are_sync_candidates(self):
+        for name in ["CLAUDE.md", "README", "agents.md", "changelog.md", ".vscode/extensions.json"]:
+            self.track(name, "\n")
+        self.track(".vscode/settings.json", '{\n  // hides the output\n  "files.exclude": {"out": true,},\n}\n')
+
+        lines = self.read_style()
+
+        self.assertEqual(lines[-8:-1], ["tags: missing",
+                                        "sync candidate: changelog.md",
+                                        "sync candidate: README",
+                                        "sync candidate: CLAUDE.md",
+                                        "sync candidate: agents.md",
+                                        "sync candidate: .vscode/settings.json <- new files",
+                                        "sync candidate: .vscode/extensions.json <- new files"])
+        self.assertTrue(lines[-1].startswith("not settled by the repo: "))
+
+    def test_settings_with_file_patterns_are_a_sync_candidate(self):
+        for setting in ["explorer.fileNesting.patterns", "files.exclude", "files.associations",
+                        "files.watcherExclude", "search.exclude"]:
+            with self.subTest(setting):
+                self.track(".vscode/settings.json", f'{{"{setting}": {{}}}}\n')
+                self.assertIn("sync candidate: .vscode/settings.json <- new files", self.read_style())
+
+    def test_other_files_are_no_sync_candidates(self):
+        self.track("docs/readme.md", "\n")
+        self.track("readme.de.md", "\n")
+        self.track("contributing.md", "\n")
+        self.track(".vscode/settings.json", '{"files.eol": "\\n", "settingsSync.ignoredSettings": ["files.exclude"]}\n')
+        for name in ["changelog.md", ".vscode/extensions.json"]:
+            with open(os.path.join(self.repo, name), "w", encoding="utf-8") as file:
+                file.write("\n")
+
+        self.assertNotIn("sync candidate", "\n".join(self.read_style()))
+
+    def test_untracked_editor_settings_are_no_sync_candidate(self):
+        os.makedirs(os.path.join(self.repo, ".vscode"))
+        with open(os.path.join(self.repo, ".vscode", "settings.json"), "w", encoding="utf-8") as file:
+            file.write('{"files.exclude": {"out": true}}\n')
+
+        self.assertNotIn("sync candidate", "\n".join(self.read_style()))
+
     def test_source_files_are_no_project_files(self):
         for name in ["history.py", "changes.json", "license_check.py", "security.py"]:
             self.track(name, "\n")
