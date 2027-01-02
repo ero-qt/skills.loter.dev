@@ -8,6 +8,7 @@ The reviewer works through every item against the full diff and returns a verdic
 - Every done criterion of the issue has a test.
 - A lookup answers only inside what was measured. Floor or nearest rules that extrapolate past the last sample, or drop part of the key, are findings unless the design wants them on purpose.
 - Docs examples match the real checked-in files byte for byte in structure.
+- Each item of `.git/work-loop/sync` that applies to the diff: the staged change really covers what the diff changed, and a `none` reason is true. A reason that fits any commit is a finding, except `fixup of <commit>` and `reflow of <commit>`.
 
 ## Correctness
 

@@ -123,6 +123,7 @@ Prompt has docs knob. Check whether repo wants docs in same commit: agents file,
 - readme, agents file, package metadata.
 - references and other docs describing what change touches.
 - doc comments of other types or files describing concept change touches.
+- each sync item in prompt, 1 entry per item. Target isn't path, like `docs of other types`: open real places, say which ones you checked. `none` reason = fact of this change, like `no option or output changed`, never `not needed`.
 
 ## review
 

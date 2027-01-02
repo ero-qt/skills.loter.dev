@@ -75,7 +75,7 @@ Trivial work goes from `Go?` straight to the branch and the commit loop.
 
 ## 0. Setup
 
-When the repo or empty folder has no house brief or one with open style items, read and follow the setup in cycle.md. Open items, also where the repo and a saved knob differ, get asked in their own turn before the read-back and any file. On auto, go on without asking or `Go?` and report them as open, without a default.
+When the repo or empty folder has no house brief, or one with open items or no `sync` line, read and follow the setup in cycle.md. Ask open items, also where repo and saved knob differ, in their own turn before the read-back and any file. On auto, go on without asking or `Go?`, report them as open, without a default.
 
 ## 1. State check
 
