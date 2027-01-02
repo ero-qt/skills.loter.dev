@@ -484,6 +484,51 @@ class CommitGuard(RepoGuardCase):
             with self.subTest(command=command):
                 self.assertIsNone(self.guard(command))
 
+    def test_redirect_after_the_commit_is_not_a_path(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for redirect in ["2>&1", "> log", ">log", "2> err.log", "&> log", ">> log", "2>/dev/null", "2>&1 | tail -3",
+                         "2>&1 && git push", "> log 2>&1", "-- 2>&1"]:
+            with self.subTest(redirect=redirect):
+                self.assertIsNone(self.guard(f'git commit -m "Add parser" {redirect}'))
+        for command in ["git commit -F - < msg.txt", 'git commit > log -m "Add parser"']:
+            with self.subTest(command=command):
+                self.assertIsNone(self.guard(command))
+        for redirect in ["*> log", "*>log", "2>$null", "2>&1"]:
+            with self.subTest(redirect=redirect, tool="PowerShell"):
+                self.assertIsNone(self.guard(f'git commit -m "Add parser" {redirect}', tool="PowerShell"))
+
+    def test_path_next_to_a_redirect_is_denied(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for paths in ["a.py 2>&1", "2>&1 a.py", "> log a.py", "-- a.py", "-- a.py > log", "-- > log a.py"]:
+            with self.subTest(paths=paths):
+                self.assert_denied(self.guard(f"git commit -m x {paths}"), "staging", "a path after the commit flags")
+
+    def test_glob_in_front_of_a_bash_redirect_is_denied(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for paths in ["*> log", "*>log", "-- *>log"]:
+            with self.subTest(paths=paths):
+                self.assert_denied(self.guard(f"git commit -m x {paths}"), "staging", "a path after the commit flags")
+
+    def test_quoted_redirect_sign_is_message_text(self):
+        self.set_knobs(dashes="off")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assertIsNone(self.guard('git commit -m "> parser" 2>&1'))
+        self.assert_denied(self.guard(f'git commit -m "> parser {DASH} now" 2>&1'), "message")
+        self.assert_denied(self.guard('git commit -m ">" a.py'), "staging")
+
+    def test_heredoc_message_next_to_a_redirect_is_read(self):
+        self.set_knobs(trailers="off")
+        self.stage("parser.py", "x = 1\n")
+
+        for opener in ["<<'EOF' 2>&1", "> log <<'EOF'"]:
+            with self.subTest(opener=opener):
+                self.assertIsNone(self.guard(f"git commit -F - {opener}\nAdd parser\nEOF"))
+                self.assert_denied(self.guard(f"git commit -F - {opener}\nAdd parser\n\n{TRAILER}\nEOF"), "trailer")
+
     def test_default_never_stage_path_is_denied(self):
         self.stage(".env", "TOKEN=1\n")
 
@@ -495,6 +540,19 @@ class CommitGuard(RepoGuardCase):
         self.write(".git/work-loop/never-stage", "# local files\n.scratch/\n*.local.json\n")
 
         for name in [".scratch/plan.md", "config/app.local.json"]:
+            with self.subTest(name=name):
+                self.git("reset", "-q")
+                self.stage(name, "x\n")
+                self.assert_denied(self.guard(), name)
+
+    # A pattern without a slash matches at any depth, like in a .gitignore file.
+    def test_never_stage_pattern_with_a_leading_slash_matches_only_in_the_repo_root(self):
+        self.write(".git/work-loop/never-stage", "/notes.txt\n/build/\n")
+        self.stage("src/notes.txt", "x\n")
+        self.stage("src/build/out.txt", "x\n")
+        self.assertIsNone(self.guard())
+
+        for name in ["notes.txt", "build/out.txt"]:
             with self.subTest(name=name):
                 self.git("reset", "-q")
                 self.stage(name, "x\n")
@@ -657,6 +715,268 @@ class CommitGuard(RepoGuardCase):
         self.stage("parser.py", "x = 1\n")
 
         self.assertIsNone(self.guard())
+
+    def sync_list(self, *lines):
+        self.write(".git/work-loop/sync", "".join(line + "\n" for line in lines))
+
+    # The repo lists what has to stay in sync in .git/work-loop/sync, 1 item per line.
+    def test_sync_item_without_a_change_or_reason_is_denied(self):
+        self.sync_list("# comment", "", "changelog.md", "docs of other types")
+
+        for docs in ["repo", "on"]:
+            with self.subTest(docs=docs):
+                self.set_knobs(docs=docs)
+                self.stage("parser.py", "x = 1\n")
+
+                output = self.guard()
+
+                self.assert_denied(output, f'node "{LEDGER}" add sync "changelog.md: none: <reason>"',
+                                   f'node "{LEDGER}" add sync "docs of other types: none: <reason>"')
+                self.assertIn("Stage a change to each item, or record an answer in its own command before the commit:",
+                              output["permissionDecisionReason"])
+                self.assertEqual(output["permissionDecisionReason"].count("- sync:"), 1)
+                self.assertNotIn("comment", output["permissionDecisionReason"])
+
+    def test_staged_change_answers_a_sync_item(self):
+        self.sync_list("changelog.md", "docs/")
+        self.stage("parser.py", "x = 1\n")
+        self.stage("changelog.md", "# Changelog\n")
+
+        output = self.guard()
+
+        self.assert_denied(output, "docs/: none:")
+        self.assertNotIn("changelog.md", output["permissionDecisionReason"])
+        self.stage("docs/parser.md", "# Parser\n")
+        self.assertIsNone(self.guard())
+
+    def test_ledger_record_answers_a_sync_item(self):
+        self.sync_list("readme.md", "docs of other types", "lib/c++ (old)")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("sync", "readme.md: none: internal rename")
+        self.ledger("sync", "docs of other types: checked Parser and Lexer")
+
+        self.assert_denied(self.guard(), "lib/c++ (old): none:")
+        self.ledger("sync", "lib/c++ (old): none: internal rename")
+        self.assertIsNone(self.guard())
+
+    def test_none_without_a_reason_doesnt_answer_a_sync_item(self):
+        self.sync_list("readme.md")
+        self.stage("parser.py", "x = 1\n")
+
+        for answer in ["none:", "none", "none: undefined"]:
+            with self.subTest(answer=answer):
+                self.ledger("sync", f"readme.md: {answer}")
+                self.assert_denied(self.guard(), "readme.md: none: <reason>")
+
+        self.ledger("sync", "readme.md: reworded")
+        self.assertIsNone(self.guard())
+
+    # The guard and the workflows both read the items of the list and the form of a `sync` record.
+    def test_sync_records_of_a_workflow_answer_the_list(self):
+        lines = ["readme.md", "  docs/guide.md\t<-  *.py ", "docs of `Parser`, other: types <- new files"]
+        self.sync_list(*lines)
+        self.stage("parser.py", "x = 1\n")
+        self.assert_denied(self.guard(), "readme.md: none:", "docs/guide.md: none:", "other: types: none:")
+
+        docs = [{"file": "/repo/readme.md", "none": "internal rename"}, {"file": "docs/guide.md", "none": "no new option"},
+                {"file": "docs of `Parser`, other: types", "none": "checked Parser"}]
+        for record in run("commit-m", sync=lines, replies=polished(docs=docs))["result"]["records"]:
+            self.ledger(record["stage"], record["proof"])
+        self.assertIsNone(self.guard())
+
+    def test_ledger_record_that_doesnt_fit_the_sync_item_doesnt_count(self):
+        self.sync_list("readme.md")
+        self.stage("parser.py", "x = 1\n")
+
+        for stage, text in [("sync", "readme.md:"), ("sync", "readmeXmd: none: internal rename"),
+                            ("sync", "docs/readme.md: none: internal rename"),
+                            ("docs", "readme.md: none: internal rename"), ("docs", "none: internal rename")]:
+            with self.subTest(stage=stage, text=text):
+                self.ledger(stage, text)
+                self.assert_denied(self.guard(), "readme.md")
+
+    def test_sync_record_of_an_earlier_commit_doesnt_count(self):
+        self.sync_list("readme.md")
+        self.ledger("sync", "readme.md: none: internal rename")
+        self.stage("a.md", "A\n")
+        self.git("commit", "-q", "-m", "Add a")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_denied(self.guard(), "readme.md")
+
+    def test_sync_item_with_a_path_trigger_applies_to_matching_paths(self):
+        self.sync_list("readme.md <- skills/")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assertIsNone(self.guard())
+        self.stage("skills/parse.md", "# Parse\n")
+        self.assert_denied(self.guard(), '"readme.md: none: <reason>"')
+
+    def test_sync_item_with_a_path_trigger_applies_to_both_paths_of_a_rename(self):
+        self.sync_list("old.txt <- skills/", "new.txt <- lib/")
+        self.stage("skills/parser.py", "x = 1\n")
+        self.git("commit", "-q", "-m", "Add parser")
+        os.makedirs(os.path.join(self.repo, "lib"))
+        self.git("mv", "skills/parser.py", "lib/parser.py")
+
+        self.assert_denied(self.guard(), "old.txt", "new.txt")
+
+    def test_new_files_trigger_applies_to_added_deleted_and_renamed_files(self):
+        self.sync_list("settings.json <- new files")
+        self.stage("parser.py", "x = 1\n")
+        self.assert_denied(self.guard(), "settings.json")
+        self.git("commit", "-q", "-m", "Add parser")
+
+        self.stage("parser.py", "x = 2\n")
+        self.assertIsNone(self.guard())
+
+        self.git("reset", "-q", "--hard")
+        self.git("mv", "parser.py", "lexer.py")
+        self.assert_denied(self.guard(), "settings.json")
+
+        self.git("reset", "-q", "--hard")
+        self.git("rm", "-q", "parser.py")
+        self.assert_denied(self.guard(), "settings.json")
+
+    def test_new_files_trigger_works_in_any_case(self):
+        self.sync_list("settings.json <- New Files")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_denied(self.guard(), "settings.json")
+
+    def test_sync_item_without_a_trigger_passes_without_a_source_change(self):
+        self.sync_list("changelog.md")
+        self.stage("guide.md", "# Guide\n")
+        self.stage("tests/test_parser.py", "x = 1\n")
+
+        self.assertIsNone(self.guard())
+
+    def test_sync_target_on_2_lines_is_listed_once(self):
+        self.sync_list("readme.md", "readme.md <- new files")
+        self.stage("parser.py", "x = 1\n")
+
+        output = self.guard()
+
+        self.assert_denied(output)
+        self.assertEqual(output["permissionDecisionReason"].count("readme.md: none:"), 1)
+
+    def test_docs_off_skips_the_sync_list(self):
+        self.set_knobs(docs="off")
+        self.sync_list("changelog.md")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assertIsNone(self.guard())
+
+    def test_sync_list_replaces_the_docs_check(self):
+        self.set_knobs(docs="on")
+        self.sync_list("settings.json <- skills/")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assertIsNone(self.guard())
+
+    def test_empty_sync_list_keeps_the_docs_check(self):
+        self.set_knobs(docs="on")
+        self.sync_list("# nothing yet", "")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assert_denied(self.guard(), "- docs: ")
+
+    def test_worktree_uses_the_sync_list_of_its_main_repo(self):
+        self.sync_list("changelog.md")
+        worktree = os.path.join(self.data, "worktree")
+        self.git("worktree", "add", "-q", worktree)
+        with open(os.path.join(worktree, "parser.py"), "w", encoding="utf-8") as file:
+            file.write("x = 1\n")
+        self.git("-C", worktree, "add", "parser.py")
+
+        self.assert_denied(self.guard(cwd=worktree), "changelog.md")
+
+    # The shell would run `Parser` and expand $HOME in a target that isn't escaped, so the record would never fit.
+    def test_sync_command_escapes_what_the_shell_expands(self):
+        self.sync_list('docs of `Parser`, "Lexer" and $HOME')
+        self.stage("parser.py", "x = 1\n")
+
+        for tool, target in [("Bash", r'docs of \`Parser\`, \"Lexer\" and \$HOME'),
+                             ("PowerShell", 'docs of ``Parser``, `"Lexer`" and `$HOME')]:
+            with self.subTest(tool=tool):
+                self.assert_denied(self.guard(tool=tool), f'add sync "{target}: none: <reason>"')
+
+        self.ledger("sync", 'docs of `Parser`, "Lexer" and $HOME: none: internal rename')
+        self.assertIsNone(self.guard())
+
+    def test_sync_list_with_a_bom_and_mixed_line_endings_is_read(self):
+        self.write(".git/work-loop/sync", "\ufeff# comment\r\n\r\n  changelog.md\t<-  lib/  \r\nreadme.md <- skills/")
+        self.stage("lib/parser.py", "x = 1\n")
+        self.stage("skills/parser.py", "x = 1\n")
+
+        output = self.guard()
+
+        self.assert_denied(output, '"changelog.md: none: <reason>"', '"readme.md: none: <reason>"')
+        self.assertNotIn("comment", output["permissionDecisionReason"])
+
+    def test_sync_patterns_match_folders_wildcards_and_names_at_any_depth(self):
+        self.sync_list("notes/*.md <- src/**/*.py", "index.txt <- main.js")
+        self.stage("src/main.py", "x = 1\n")
+        self.stage("other/src/core/main.py", "x = 1\n")
+        self.assertIsNone(self.guard())
+
+        self.stage("src/core/main.py", "x = 1\n")
+        self.stage("web/main.js", "x = 1\n")
+        self.stage("notes/old/core.md", "# Core\n")
+        self.assert_denied(self.guard(), "notes/*.md: none:", "index.txt: none:")
+
+        self.stage("notes/core.md", "# Core\n")
+        self.stage("web/index.txt", "main\n")
+        self.assertIsNone(self.guard())
+
+    def test_sync_patterns_with_a_leading_slash_match_only_in_the_repo_root(self):
+        self.sync_list("/readme.md", "index.txt <- /main.js")
+        self.stage("web/main.js", "x = 1\n")
+        self.stage("web/readme.md", "# Web\n")
+
+        output = self.guard()
+
+        self.assert_denied(output, '"/readme.md: none: <reason>"')
+        self.assertNotIn("index.txt", output["permissionDecisionReason"])
+        self.stage("readme.md", "# Readme\n")
+        self.assertIsNone(self.guard())
+        self.stage("main.js", "x = 1\n")
+        self.assert_denied(self.guard(), "index.txt: none:")
+
+    def test_sync_check_from_a_subfolder_reads_paths_from_the_repo_root(self):
+        self.sync_list("docs/guide.md <- skills/")
+        self.stage("skills/größe.py", "x = 1\n")
+        folder = os.path.join(self.repo, "skills")
+
+        self.assert_denied(self.guard(cwd=folder), "docs/guide.md")
+        self.stage("docs/guide.md", "# Guide\n")
+        self.assertIsNone(self.guard(cwd=folder))
+
+    def test_sync_list_applies_to_the_first_commit(self):
+        self.git("update-ref", "-d", "HEAD")
+        self.sync_list("changelog.md <- new files")
+
+        self.assert_denied(self.guard(), "changelog.md")
+        self.ledger("sync", "changelog.md: none: nothing to release")
+        self.assertIsNone(self.guard())
+
+    def test_sync_target_that_starts_like_an_answered_one_stays_open(self):
+        self.sync_list("docs", "docs of other types")
+        self.stage("parser.py", "x = 1\n")
+        self.ledger("sync", "docs of other types: checked Parser")
+
+        output = self.guard()
+
+        self.assert_denied(output, '"docs: none: <reason>"')
+        self.assertNotIn("docs of other types", output["permissionDecisionReason"])
+
+    def test_sync_finding_goes_to_the_slip_log(self):
+        self.sync_list("changelog.md", "readme.md")
+        self.stage("parser.py", "x = 1\n")
+
+        self.guard()
+
+        self.assertEqual([(slip["rule"], slip["kind"]) for slip in self.slips()], [("sync", "hard")])
 
     # The repo's knobs win over the user's defaults in the plugin data folder.
     def test_repo_knobs_win_over_user_knobs(self):

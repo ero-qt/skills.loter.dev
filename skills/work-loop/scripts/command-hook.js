@@ -12,7 +12,9 @@ const GIT_VALUE_OPTIONS = ['-c', '--config-env', '--git-dir', '--namespace'];
 const HEREDOC = /<<-?\s*\\?(['"]?)([\w.-]+)\1/;
 const HEREDOC_START = new RegExp(`^${HEREDOC.source}`);
 const BLOCK_END = /^(done|esac|fi|[)}])(?=[<>]|$)/;
-const REDIRECT = /^(\d*[<>]|&>)/;
+const REDIRECT = /^(\d*[<>]|&>)[<>]*&?/;
+// `*>` redirects all streams in PowerShell, but in Bash the `*` is a glob in front of the redirect.
+const POWERSHELL_REDIRECT = /^([\d*]?>|<)[<>]*&?/;
 const LINE_BREAKS = { n: '\n', r: '\r' };
 const ANSI_C_ESCAPES = { ...LINE_BREAKS, t: '\t', '\\': '\\', '\'': '\'', '"': '"' };
 const PREFIX_WORDS = ['!', '{', 'command', 'do', 'elif', 'else', 'exec', 'if', 'nohup', 'then', 'time', 'until',
@@ -282,6 +284,17 @@ function readGitCall(args, dir) {
     return { dir: gitDir, subcommand: args[index], args: args.slice(index + 1) };
 }
 
+// Returns how many words the redirect at `index` takes, like 1 for `2>&1`, 2 for `> log` and 0 for any other word. It
+// counts a quoted `>` in an option value as a redirect because the parser removes quotes, so callers only pass words
+// that aren't option values.
+function redirectLength(args, index, powershell) {
+    const [operator] = args[index].match(powershell ? POWERSHELL_REDIRECT : REDIRECT) || [];
+    if (operator === undefined) {
+        return 0;
+    }
+    return operator === args[index] ? 2 : 1;
+}
+
 // `hint` says what to do instead. Findings with the same hint show it once.
 function hard(rule, detail, hint) {
     return { rule, kind: 'hard', detail, hint };
@@ -346,5 +359,5 @@ function runHook(target, check) {
     });
 }
 
-module.exports = { BLOCK_END, commandWords, dataDir, git, hard, HEREDOC, parseCommands, readGitCall, REDIRECT, runHook,
-    runsProgram, withFolders };
+module.exports = { BLOCK_END, commandWords, dataDir, git, hard, HEREDOC, parseCommands, readGitCall, redirectLength,
+    runHook, runsProgram, withFolders };

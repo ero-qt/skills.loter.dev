@@ -6,7 +6,7 @@ The size of a commit picks its stages. Each stage ends with a proof. Write that 
 node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_file: expected 0 but was 1; passes: OK"
 ```
 
-`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs` and `prose` records. At `docs on` a missing docs reason stops the commit, and only a `docs: none: <reason>` record counts there. [cycle.md](cycle.md) has who runs each stage and how a stopped commit goes on.
+`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs`, `prose` and `sync` records. In a repo with a `.git/work-loop/sync` list, each item that applies needs a staged change or a `sync: <target>: <answer>` record, like `sync: readme.md: none: internal rename`. Without that list, a missing docs reason stops the commit at `docs on`, and only a `docs: none: <reason>` record counts there. [cycle.md](cycle.md) has who runs each stage and how a stopped commit goes on.
 
 ## Stages per size
 
@@ -32,11 +32,11 @@ SKILL.md picks the workflow by the size of the commit, or by the largest commit 
 | Slice plan | Write the goal as 1 result someone can see ("the tool reads X and prints Y"), the rules for every commit and the commits in order, each with its size and first failing test. Also write down what's out of scope. [slice-plan.md](slice-plan.md) has the form. The user says Go. | `slice: <path>, 5 commits` |
 | State check | Run `state.sh`. The tree doesn't have edits you didn't make. | `state: ok, 0 behind` |
 | Plan and research | Research the change and plan it before any code exists. [Brief](stage-briefs.md#plan) | `plan: 4 files, 6 tests, 3 sources` |
-| Build | Write the failing tests of the plan first, then the least code that makes them pass. [Brief](stage-briefs.md#build) | `build: fails: <the failure line, word for word>; passes: <the last line of each command>` |
-| Harden | A fresh agent writes tests that try to break the change. Then a 2nd agent makes the cuts for L, the house style and the docs in 1 pass. [Brief](stage-briefs.md#harden) | `harden: +9 tests, 2 bugs fixed, 6 attacks survived; -41 lines, 3 cuts; format 0, lint 0, brief 14/14, sibling 3 files`, plus `docs: changelog +1` or `docs: none: <reason>` from the docs pass |
+| Build | Write the failing tests of the plan first, then the least code that makes them pass. [Brief](stage-briefs.md#build) | `build: fails: <the failure line, word for word>; passes: <the last line of each command>`, in `commit-s` also the `docs` and `sync` records of the Harden row |
+| Harden | A fresh agent writes tests that try to break the change. Then a 2nd agent makes the cuts for L, the house style and the docs in 1 pass. [Brief](stage-briefs.md#harden) | `harden: +9 tests, 2 bugs fixed, 6 attacks survived; -41 lines, 3 cuts; format 0, lint 0, brief 14/14, sibling 3 files`, plus `docs: changelog +1` or `docs: none: <reason>` from the docs pass and 1 `sync: <target>: <answer>` per sync item, which the agents write themselves at scope `pr` |
 | Review | Read-only agents with no chat context: 1 works through the whole checklist, or 4 split it into correctness, design and reuse, tests and prose. [Brief](stage-briefs.md#review) | `review: 7 findings, 4 above nit` |
 | Fix | Judge each finding above `nit`. Fix each real finding and rebut each wrong finding. [Brief](stage-briefs.md#fix) | `fix: 3 fixed, 1 rebutted` or `skip: fix: no findings` |
-| Driver verify | Do this yourself. The staged paths match the plan, nothing foreign is staged, CI's commands pass and the end-to-end run works on the real thing. After the last stage, run each command that Build or the trivial work agent reported as `not run` yourself in the background. Wait for its result, then go to the gate. Read each result from a file with the whole output. | `verify: <the last line of each command>` |
+| Driver verify | Do this yourself. The staged paths match the plan, nothing foreign is staged, CI's commands pass and the end-to-end run works on the real thing. Check the `sync` answers against the final staged diff again, because Fix runs after them. After the last stage, run each command that Build or the trivial work agent reported as `not run` yourself in the background. Wait for its result, then go to the gate. Read each result from a file with the whole output. | `verify: <the last line of each command>` |
 | Gate | Show the commit in the gate shape of SKILL.md, with the nits of the review. At `autonomy: auto`, commit without asking. | `gate: approved` or `gate: auto` |
 | Record | Commit and tick the commit in the plan. | `commit: a1b2c3d` |
 

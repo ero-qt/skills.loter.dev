@@ -3,9 +3,11 @@
 // - the message has a line that `trailers off` or `signoff off` blocks,
 // - the prose check finds a hard rule broken in the staged lines or the message,
 // - a staged path is one that must never be staged,
-// - at docs on, source changed without a doc change and the ledger doesn't have a reason for that.
-// At docs repo the docs finding only warns Claude. Prose findings in staged text that the ledger keeps and a run-time
-// verb at the start of the commit subject also warn.
+// - an item of the repo's `sync` list applies and has neither a staged change nor a record in the ledger,
+// - at docs on, in a repo without a `sync` list, source changed without a doc change and the ledger doesn't have a
+//   reason for that.
+// `docs off` switches the `sync` list off. At docs repo the docs finding only warns Claude. Prose findings in
+// staged text that the ledger keeps and a run-time verb at the start of the commit subject also warn.
 // Every finding goes to slips.jsonl in the plugin data folder.
 // A clean commit gets no output and goes through the normal permission prompt.
 
@@ -13,7 +15,8 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { readKnobs } = require('../../work-ethic/scripts/knobs');
-const { dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook, withFolders } = require('./command-hook');
+const { dataDir, git, hard, HEREDOC, parseCommands, readGitCall, redirectLength, runHook,
+    withFolders } = require('./command-hook');
 const { currentRecords, ledgerPath } = require('./ledger');
 
 const COMMIT_STAGING_FLAGS = ['all', 'include', 'interactive', 'only', 'patch', 'pathspec-from-file'];
@@ -23,6 +26,8 @@ const NEVER_STAGE = ['.env', '.claude/settings.local.json'];
 // The parser leaves `-m "$(cat <<'EOF'` in the message, which would hide the subject on the next line.
 const CAT_HEREDOC_LINE = new RegExp(`^\\$\\(\\s*cat\\s*${HEREDOC.source}[^\\S\\n]*\\n`);
 const LEDGER_SCRIPT = path.join(__dirname, 'ledger.js');
+// A `sync` answer that says `none` without a reason. A script that fills in a missing reason writes `undefined`.
+const NO_REASON = /^none:?\s*(undefined)?$/;
 const PROSE_CHECK = path.join(__dirname, '..', '..', 'repo-writing', 'scripts', 'prose_check.py');
 // Matches the first kind in the line, because the text that a finding quotes can have `:1: hard: ` in it too.
 const PROSE_FINDING = /^.*?:\d+: (hard|warn|check): /;
@@ -53,7 +58,7 @@ function findCommit(text, powershell, cwd) {
         if (call && STAGING_SUBCOMMANDS.includes(call.subcommand)) {
             staging.push(`git ${call.subcommand}`);
         } else if (call && call.subcommand === 'commit') {
-            const commit = readCommitArgs(call.args, heredocs, call.dir);
+            const commit = readCommitArgs(call.args, heredocs, call.dir, powershell);
             return { ...commit, dir: call.dir, staging: staging.concat(commit.staging) };
         }
     }
@@ -64,11 +69,12 @@ function findCommit(text, powershell, cwd) {
 // Reads the message of `git commit` from -m, --message, -F and --file. Also lists the flags and paths
 // that stage files and notes --signoff and the lines that --trailer adds. Short flags can come joined,
 // like -qm. `-F -` reads the heredoc.
-function readCommitArgs(args, heredocs, dir) {
+function readCommitArgs(args, heredocs, dir, powershell) {
     const parts = [];
     const staging = [];
     const trailerLines = [];
     let hasMessage = false;
+    let onlyPaths = false;
     let signoff = false;
     const readFile = (name) => {
         if (name === '-') {
@@ -97,12 +103,14 @@ function readCommitArgs(args, heredocs, dir) {
 
     for (let index = 0; index < args.length; index++) {
         const arg = args[index];
+        const redirect = redirectLength(args, index, powershell);
         const long = arg.match(/^--([^=]+)(?:=(.*))?$/s);
-        if (arg === '--') {
-            if (index + 1 < args.length) {
-                staging.push('a path after the commit flags');
-            }
-            break;
+        if (redirect) {
+            index += redirect - 1;
+        } else if (onlyPaths) {
+            staging.push('a path after the commit flags');
+        } else if (arg === '--') {
+            onlyPaths = true;
         } else if (long) {
             const [, flag, joined] = long;
             if (COMMIT_STAGING_FLAGS.includes(flag)) {
@@ -149,26 +157,27 @@ function globToRegex(glob) {
     }).join('');
 }
 
-// A pattern ending in `/` matches a folder and everything in it. A pattern without a `/` matches a file or
-// folder name at any depth. Any other pattern matches from the repo root.
+// A pattern ending in `/` matches a folder and everything in it. A pattern with a `/` at the start or in the middle
+// matches from the repo root. Any other pattern matches a file or folder name at any depth.
 function matchesPattern(name, pattern) {
     const folder = pattern.endsWith('/');
     const trimmed = pattern.replace(/^\/|\/$/g, '');
-    const anchored = trimmed.includes('/');
+    const anchored = pattern.startsWith('/') || trimmed.includes('/');
     const prefix = anchored ? '^' : '(^|/)';
     const suffix = folder ? '/' : '(/|$)';
     return new RegExp(prefix + globToRegex(trimmed) + suffix).test(name);
 }
 
-function readNeverStage(workLoopDir) {
+// Reads a list of the repo, like `never-stage` or `sync`, with 1 item per line. Skips blank lines and `#` comments.
+function readList(workLoopDir, name) {
     let lines = [];
     try {
-        lines = fs.readFileSync(path.join(workLoopDir, 'never-stage'), 'utf8').split(/\r?\n/);
+        lines = fs.readFileSync(path.join(workLoopDir, name), 'utf8').split(/\r?\n/);
     } catch {
-        // The repo doesn't add any paths of its own.
+        // The repo doesn't have this list.
     }
 
-    return NEVER_STAGE.concat(lines.map((line) => line.trim()).filter((line) => line && !line.startsWith('#')));
+    return lines.map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
 }
 
 // Runs prose_check.py and returns the kind and the line of each finding that the guard reports. Returns an empty list
@@ -190,10 +199,52 @@ function proseCheck(dir, args, where) {
         .map(({ kind, line }) => ({ kind, detail: where ? line.replace(/^<text>/, where) : line }));
 }
 
-// True when the ledger has a record like `docs: none: <reason>` for the commit in progress.
+// Returns the text after the label of each record like `docs: none: <reason>` for the commit in progress, without the
+// empty ones.
+function ledgerAnswers(dir, stage, label) {
+    const prefix = `${label}:`;
+    return currentRecords(dir).filter((record) => record.stage === stage)
+        .map((record) => String(record.proof))
+        .filter((proof) => proof.startsWith(prefix))
+        .map((proof) => proof.slice(prefix.length).trim())
+        .filter(Boolean);
+}
+
 function hasLedgerReason(dir, stage, label) {
-    const proof = new RegExp(`^${label}:\\s*\\S`);
-    return currentRecords(dir).some((record) => record.stage === stage && proof.test(record.proof));
+    return ledgerAnswers(dir, stage, label).length > 0;
+}
+
+function isDoc(name) {
+    return DOC.test(name) || CHANGELOG.test(path.posix.basename(name));
+}
+
+function isSource(name) {
+    return !isDoc(name) && !TEST.test(name) && !CI.test(name) && !NO_DOCS.test(name);
+}
+
+// Returns the targets of the `sync` items that apply to the commit and have neither a staged change nor a ledger
+// record. An item is `<target>` or `<target> <- <trigger>`.
+function findOpenSyncTargets(dir, items) {
+    // Reads a rename as a deleted and an added path, so a trigger or a target can match either one.
+    const status = git(dir, 'diff', '--cached', '--name-status', '--no-renames', '-z') || '';
+    const changes = [...status.matchAll(/([^\0]+)\0([^\0]+)\0/g)].map(([, kind, name]) => ({ kind, name }));
+    const applies = (trigger) => changes.some(({ kind, name }) => {
+        if (!trigger) {
+            return isSource(name);
+        }
+        return trigger.toLowerCase() === 'new files' ? 'AD'.includes(kind) : matchesPattern(name, trigger);
+    });
+
+    const targets = items.map((item) => item.split(/\s+<-\s+/))
+        .filter(([, trigger]) => applies(trigger))
+        .map(([target]) => target);
+    return [...new Set(targets)].filter((target) => !changes.some(({ name }) => matchesPattern(name, target))
+        && !ledgerAnswers(dir, 'sync', target).some((answer) => !NO_REASON.test(answer)));
+}
+
+// Escapes the characters that the shell expands between double quotes.
+function escapeQuoted(text, powershell) {
+    return powershell ? text.replace(/["$`]/g, '`$&') : text.replace(/["$`\\]/g, '\\$&');
 }
 
 function docsOn(knobs, dir) {
@@ -208,7 +259,8 @@ function docsOn(knobs, dir) {
 
 function check(event) {
     const { command } = event.tool_input;
-    const commit = findCommit(command, event.tool_name === 'PowerShell', event.cwd || process.cwd());
+    const powershell = event.tool_name === 'PowerShell';
+    const commit = findCommit(command, powershell, event.cwd || process.cwd());
     const ledger = commit && ledgerPath(commit.dir);
     if (!ledger) {
         return [];
@@ -254,15 +306,22 @@ function check(event) {
     }
 
     const staged = (git(dir, 'diff', '--cached', '--name-only', '-z') || '').split('\0').filter(Boolean);
-    const patterns = readNeverStage(workLoopDir);
+    const patterns = NEVER_STAGE.concat(readList(workLoopDir, 'never-stage'));
     for (const name of staged.filter((item) => patterns.some((pattern) => matchesPattern(item, pattern)))) {
         findings.push(hard('never-stage', name));
     }
 
-    const source = staged.filter((name) => !DOC.test(name) && !CHANGELOG.test(path.posix.basename(name))
-        && !TEST.test(name) && !CI.test(name) && !NO_DOCS.test(name));
-    const docStaged = staged.some((name) => DOC.test(name) || CHANGELOG.test(path.posix.basename(name)));
-    if (source.length && !docStaged && docsOn(knobs, dir) && !hasLedgerReason(dir, 'docs', 'none')) {
+    const syncItems = readList(workLoopDir, 'sync');
+    if (syncItems.length) {
+        const open = knobs.docs === 'off' ? [] : findOpenSyncTargets(dir, syncItems);
+        if (open.length) {
+            const commands = open.map((target) => `  node "${LEDGER_SCRIPT}" add sync `
+                + `"${escapeQuoted(target, powershell)}: none: <reason>"`);
+            findings.push(hard('sync', ['these items have to stay in sync with the commit. Stage a change to each item, '
+                + 'or record an answer in its own command before the commit:', ...commands].join('\n')));
+        }
+    } else if (staged.some(isSource) && !staged.some(isDoc) && docsOn(knobs, dir)
+        && !hasLedgerReason(dir, 'docs', 'none')) {
         const detail = 'source changed and no doc is staged. Stage the changelog, readme or agents file change, '
             + `or record why none is needed: node "${LEDGER_SCRIPT}" add docs "none: <reason>"`;
         findings.push({ rule: 'docs', kind: knobs.docs === 'on' ? 'hard' : 'soft', detail });

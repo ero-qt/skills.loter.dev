@@ -123,10 +123,11 @@ Prompt has docs knob. Check whether repo wants docs in same commit: agents file,
 - readme, agents file, package metadata.
 - references and other docs describing what change touches.
 - doc comments of other types or files describing concept change touches.
+- each sync item in prompt, 1 entry per item. Target isn't path, like `docs of other types`: open real places, say which ones you checked. `none` reason = fact of this change, like `no option or output changed`, never `not needed`.
 
 ## review
 
-Review staged diff, change nothing. No edit, no staging, nothing that writes files or takes long. You get only diff, spec, plan, not chat. At scope `pr`: prompt lists commits of branch, each subject counts as commit subject.
+Review staged diff, change nothing. No edit, no staging, nothing that writes files or takes long. You get only diff, spec, plan, sync answers, not chat. At scope `pr`: prompt lists commits of branch, each subject counts as commit subject.
 
 Prompt names your lens:
 

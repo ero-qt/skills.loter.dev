@@ -8,7 +8,7 @@ This file covers fixes made before the PR is open and the commit order of a bran
 - Find the commit with `git blame` on the lines the fix changes. A fix that repairs 2 commits is 2 fixups.
 - A test for the finding goes in the same fixup as the code, so the folded commit still has its test and its code together.
 - Make the fixup with `git commit --fixup <sha>`. Present it at the commit gate with the commit it folds into. Its subject is the `fixup! <subject>` that git writes.
-- Write `fix: fixup of a1b2c3d, <finding>` to the ledger before the fixup is committed. A fixup of source with no doc change gets `docs: none: fixup of a1b2c3d` when the docs of the folded commit still fit, or the doc edit goes into the same fixup.
+- Write `fix: fixup of a1b2c3d, <finding>` to the ledger before the fixup is committed. A fixup of source with no doc change gets `docs: none: fixup of a1b2c3d` when the docs of the folded commit still fit, or the doc edit goes into the same fixup. Each sync item that applies needs its own answer again, like `sync: <target>: none: fixup of a1b2c3d` when its state in the folded commit still fits.
 - When the branch review finds nothing, there's no fixup round. Write `skip: fixup: no findings` to the ledger.
 - You fix a finding of the branch review yourself, test first, and commit it as the fixup. In a run of scope `pr`, the Harden and Fix agents commit their fixups themselves.
 - A plain "fix" commit already on the branch that repairs an earlier commit folds the same way. Put it in the reflow table under the commit it repairs.
@@ -42,7 +42,8 @@ Fixups and a reflow run in 1 pass, with 1 backup and 1 check, once before the PR
 2. Fixups only, in the same order: `git -c sequence.editor=true rebase -i --autosquash --keep-base <default branch>`. `--keep-base` keeps the branch on its base, so step 4 compares like with like, and the `-c` option keeps the editor closed in every shell. A fixup fold keeps every subject.
 3. Otherwise rebuild from `git switch --detach <base>`. For each new commit, in the order of the table:
    - `git cherry-pick -n <commit> <its repairs>`
-   - At `docs on`, `node <skills>/work-loop/scripts/ledger.js add docs "none: reflow of <commit>"`, or the docs reason of the old commit. The commit guard reads the records of the new HEAD, so write it again before each `git commit` of this step.
+   - At `docs on`, `node <skills>/work-loop/scripts/ledger.js add docs "none: reflow of <commit>"`, or the docs reason of the old commit.
+   - With a sync list and `docs` not `off`, add the `sync` answer of the old commit for each item that applies. The commit guard reads the records of the new HEAD, so write these and the docs reason again before each `git commit` of this step.
    - `git commit -C <commit>` keeps the message, the author and the date.
    - For a new subject, `git commit --amend -m "<new subject>"` keeps the author and the date.
 

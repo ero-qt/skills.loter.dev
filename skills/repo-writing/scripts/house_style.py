@@ -5,7 +5,8 @@ Usage:
 
 An item is `found` with its value, `mixed` or `missing`, with the counts behind it. Spelling is found `american` or
 `british`. The other 5 knobs are only ever found `on`, because a history that never uses something doesn't prove that it
-is banned. A `says` line quotes a rule file, and that rule beats the counts. The last line lists the knobs that the repo
+is banned. A `says` line quotes a rule file, and that rule beats the counts. A `sync candidate` line suggests a line for
+`.git/work-loop/sync`, the list of what has to stay in sync with a commit. The last line lists the knobs that the repo
 doesn't settle.
 """
 
@@ -38,8 +39,9 @@ PROSE_FILES = prose_check.PROSE_FILES + (".adoc",)
 PROSE_ENDING = f"({'|'.join(map(re.escape, PROSE_FILES))})?$"
 VENDORED = re.compile(r"(^|/)(vendor(ed)?|third[-_]?party|node_modules)/", re.I)
 TOOL_FILE = re.compile(r"(cmakelists|robots|.*(requirements|constraints).*)\.txt$", re.I)
-RULE_FILE = re.compile(r"(agents|claude|contributing)" + PROSE_ENDING, re.I)
+AGENTS_FILE = re.compile("(agents|claude)" + PROSE_ENDING, re.I)
 CONTRIBUTING = re.compile(r"(\.github/|docs/)?contributing" + PROSE_ENDING, re.I)
+RULE_FILE = re.compile(AGENTS_FILE.pattern + "|" + CONTRIBUTING.pattern, re.I)
 DCO = re.compile(r"\bDCO\b|developer certificate of origin", re.I)
 NEGATION = re.compile(r"\b(no|not|never|without|optional)\b|n\Wt\b", re.I)
 KNOB_MENTION = re.compile(
@@ -50,9 +52,16 @@ KNOB_MENTION = re.compile(
 # Matches names like "COPYING.LESSER" and "LICENSE-APACHE-2.0" too, but no source file.
 LICENSE = re.compile(r"(licen[cs]e|copying|unlicense)([-_][\w-]+(\.\d+)*|(?-i:\.[A-Z]+))?" + PROSE_ENDING, re.I)
 CHANGELOG = re.compile(r"(changelog|changes|history)" + PROSE_ENDING, re.I)
+README = re.compile("readme" + PROSE_ENDING, re.I)
 PROJECT_FILE = re.compile(r"(readme|changelog|licen[cs]e|contributing|agents|security)([-_][\w-]+)?" + PROSE_ENDING,
                           re.I)
 SUBJECT_CONFIG = re.compile(r"(\.commitlintrc(\.\w+)?|commitlint\.config\.\w+|\.czrc|\.?cz\.\w+|\.?cliff\.toml)$")
+
+EDITOR_SETTINGS = ".vscode/settings.json"
+EDITOR_EXTENSIONS = ".vscode/extensions.json"
+# Matches the settings that have patterns for file names, because a new file can need a new pattern.
+FILE_PATTERN_SETTING = re.compile(
+    r'"(explorer\.fileNesting\.patterns|files\.(exclude|associations|watcherExclude)|search\.exclude)"\s*:')
 
 
 def run_git(repo, *args):
@@ -202,8 +211,12 @@ def find_pull_request(commits):
     return seen_state(count, count and count >= MAJORITY * len(commits)), "", f"{count}/{len(commits)} commits"
 
 
+def list_root_files(pattern, names):
+    return [name for name in names if "/" not in name and pattern.match(name)]
+
+
 def find_files(pattern, names):
-    files = [name for name in names if "/" not in name and pattern.match(name)]
+    files = list_root_files(pattern, names)
     return seen_state(files, files), ", ".join(files), ""
 
 
@@ -226,6 +239,17 @@ def find_tags(root):
                    "--format=%(refname:strip=2)", "refs/tags").stdout.splitlines()
     forms = collections.Counter(map(tag_form, tags))
     return *only_form(forms), count_forms(forms)
+
+
+def find_sync_candidates(root, names):
+    """Returns the lines that a repo can use in `.git/work-loop/sync`."""
+    docs = [name for pattern in (CHANGELOG, README, AGENTS_FILE) for name in list_root_files(pattern, names)]
+    editor_files = []
+    if EDITOR_SETTINGS in names and any(map(FILE_PATTERN_SETTING.search, read_lines(root, EDITOR_SETTINGS))):
+        editor_files.append(EDITOR_SETTINGS)
+    if EDITOR_EXTENSIONS in names:
+        editor_files.append(EDITOR_EXTENSIONS)
+    return docs + [f"{name} <- new files" for name in editor_files]
 
 
 def describe(item, state, value, evidence):
@@ -272,6 +296,8 @@ def main(args):
                     print(f"says {name}:{number}: {line}")
     for item, result in {**knobs, **brief}.items():
         print(describe(item, *result))
+    for candidate in find_sync_candidates(root, names):
+        print(f"sync candidate: {candidate}")
     print("not settled by the repo:", ", ".join(knob for knob in knobs if knobs[knob][0] != "found") or "nothing")
 
 
