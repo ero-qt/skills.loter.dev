@@ -6,7 +6,7 @@ The size of a commit picks its stages. Each stage ends with a proof. Write that 
 node <skills>/work-loop/scripts/ledger.js add build "fails: test_parses_empty_file: expected 0 but was 1; passes: OK"
 ```
 
-`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs` and `prose` records. At `docs on` a missing docs reason stops the commit, and only a `docs: none: <reason>` record counts there. [cycle.md](cycle.md) has who runs each stage and how a stopped commit goes on.
+`ledger.js show` prints the records of the commit in progress. The commit guard reads the `docs`, `prose` and `sync` records. In a repo with a `.git/work-loop/sync` list, each item that applies needs a staged change or a `sync: <target>: <answer>` record, like `sync: readme.md: none: internal rename`. Without that list, a missing docs reason stops the commit at `docs on`, and only a `docs: none: <reason>` record counts there. [cycle.md](cycle.md) has who runs each stage and how a stopped commit goes on.
 
 ## Stages per size
 
