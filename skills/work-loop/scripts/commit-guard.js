@@ -13,7 +13,8 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { readKnobs } = require('../../work-ethic/scripts/knobs');
-const { dataDir, git, hard, HEREDOC, parseCommands, readGitCall, runHook, withFolders } = require('./command-hook');
+const { dataDir, git, hard, HEREDOC, parseCommands, readGitCall, redirectLength, runHook,
+    withFolders } = require('./command-hook');
 const { currentRecords, ledgerPath } = require('./ledger');
 
 const COMMIT_STAGING_FLAGS = ['all', 'include', 'interactive', 'only', 'patch', 'pathspec-from-file'];
@@ -53,7 +54,7 @@ function findCommit(text, powershell, cwd) {
         if (call && STAGING_SUBCOMMANDS.includes(call.subcommand)) {
             staging.push(`git ${call.subcommand}`);
         } else if (call && call.subcommand === 'commit') {
-            const commit = readCommitArgs(call.args, heredocs, call.dir);
+            const commit = readCommitArgs(call.args, heredocs, call.dir, powershell);
             return { ...commit, dir: call.dir, staging: staging.concat(commit.staging) };
         }
     }
@@ -64,11 +65,12 @@ function findCommit(text, powershell, cwd) {
 // Reads the message of `git commit` from -m, --message, -F and --file. Also lists the flags and paths
 // that stage files and notes --signoff and the lines that --trailer adds. Short flags can come joined,
 // like -qm. `-F -` reads the heredoc.
-function readCommitArgs(args, heredocs, dir) {
+function readCommitArgs(args, heredocs, dir, powershell) {
     const parts = [];
     const staging = [];
     const trailerLines = [];
     let hasMessage = false;
+    let onlyPaths = false;
     let signoff = false;
     const readFile = (name) => {
         if (name === '-') {
@@ -97,12 +99,14 @@ function readCommitArgs(args, heredocs, dir) {
 
     for (let index = 0; index < args.length; index++) {
         const arg = args[index];
+        const redirect = redirectLength(args, index, powershell);
         const long = arg.match(/^--([^=]+)(?:=(.*))?$/s);
-        if (arg === '--') {
-            if (index + 1 < args.length) {
-                staging.push('a path after the commit flags');
-            }
-            break;
+        if (redirect) {
+            index += redirect - 1;
+        } else if (onlyPaths) {
+            staging.push('a path after the commit flags');
+        } else if (arg === '--') {
+            onlyPaths = true;
         } else if (long) {
             const [, flag, joined] = long;
             if (COMMIT_STAGING_FLAGS.includes(flag)) {

@@ -30,8 +30,8 @@
 // and a command that matches 2 hooks would get every finding twice. Without an argument all checks of the event run.
 
 const path = require('path');
-const { BLOCK_END, commandWords, git, hard, parseCommands, readGitCall, REDIRECT, runHook, runsProgram,
-    withFolders } = require('./command-hook');
+const { BLOCK_END, commandWords, git, hard, parseCommands, readGitCall, redirectLength, runHook,
+    runsProgram, withFolders } = require('./command-hook');
 
 const LONGEST_PAUSE_SECONDS = 30;
 const IDLE_COMMANDS = [':', 'cd', 'date', 'echo', 'exit', 'printf', 'set-location', 'true', 'wait', 'write-host',
@@ -352,13 +352,17 @@ function fullPushOption(word) {
 
 // Returns the revisions whose commits a `git push` with these arguments sends, as arguments for `git rev-list`. Leaves
 // out tags, deletes and anything git can't find.
-function pushedRevisions(dir, args) {
+function pushedRevisions(dir, args, powershell) {
     const positional = [];
     const options = [];
-    const end = args.findIndex((arg) => REDIRECT.test(arg));
-    const words = end < 0 ? args : args.slice(0, end);
-    for (let index = 0; index < words.length; index++) {
-        const word = fullPushOption(words[index]);
+    for (let index = 0; index < args.length; index++) {
+        const redirect = redirectLength(args, index, powershell);
+        if (redirect) {
+            index += redirect - 1;
+            continue;
+        }
+
+        const word = fullPushOption(args[index]);
         if (!word.startsWith('-')) {
             positional.push(word);
             continue;
@@ -422,7 +426,7 @@ function isRebase({ subcommand, args }) {
     return subcommand === 'rebase' && !args.some((arg) => REBASE_WITHOUT_NEW_COMMITS.includes(arg));
 }
 
-function findLostSignature({ calls }) {
+function findLostSignature({ calls, powershell }) {
     const rebasedDirs = [];
     let branchChanged = false;
     for (const { args, dir } of calls) {
@@ -442,7 +446,7 @@ function findLostSignature({ calls }) {
             continue;
         }
 
-        const revisions = pushedRevisions(call.dir, call.args);
+        const revisions = pushedRevisions(call.dir, call.args, powershell);
         if (rebasedDirs.includes(call.dir) && revisions.length && isSignedRepo(call.dir)) {
             return [hard('rebase and push', 'the command rebases and pushes in one go', PUSH_ALONE)];
         }

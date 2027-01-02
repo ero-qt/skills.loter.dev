@@ -618,6 +618,15 @@ class LostSignatureCheck(SignedRepoCase):
         self.assert_all_pass(["echo git push", "git commit -m 'Stop\n\ngit push\n'", "git stash push",
                               "# git push", "cat > notes.md <<'EOF'\ngit push\nEOF"])
 
+    def test_redirect_is_not_read_as_a_refspec(self):
+        self.commit()
+        self.git("branch", "signed", "origin/main")
+
+        self.assert_all_denied(["git push 2>&1", "git push origin main 2>&1", "git push 2> push.log origin main"])
+        self.assert_all_denied(["git push *> push.log", "git push origin *> push.log"], tool="PowerShell")
+        self.assert_all_pass(["git push origin signed 2>&1", "git push > push.log origin signed",
+                              "git push origin signed > main", "git push origin *> push.log"])
+
     def test_push_after_a_command_that_changes_the_branch_passes(self):
         self.commit()
 

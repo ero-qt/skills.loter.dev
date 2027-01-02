@@ -484,6 +484,51 @@ class CommitGuard(RepoGuardCase):
             with self.subTest(command=command):
                 self.assertIsNone(self.guard(command))
 
+    def test_redirect_after_the_commit_is_not_a_path(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for redirect in ["2>&1", "> log", ">log", "2> err.log", "&> log", ">> log", "2>/dev/null", "2>&1 | tail -3",
+                         "2>&1 && git push", "> log 2>&1", "-- 2>&1"]:
+            with self.subTest(redirect=redirect):
+                self.assertIsNone(self.guard(f'git commit -m "Add parser" {redirect}'))
+        for command in ["git commit -F - < msg.txt", 'git commit > log -m "Add parser"']:
+            with self.subTest(command=command):
+                self.assertIsNone(self.guard(command))
+        for redirect in ["*> log", "*>log", "2>$null", "2>&1"]:
+            with self.subTest(redirect=redirect, tool="PowerShell"):
+                self.assertIsNone(self.guard(f'git commit -m "Add parser" {redirect}', tool="PowerShell"))
+
+    def test_path_next_to_a_redirect_is_denied(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for paths in ["a.py 2>&1", "2>&1 a.py", "> log a.py", "-- a.py", "-- a.py > log", "-- > log a.py"]:
+            with self.subTest(paths=paths):
+                self.assert_denied(self.guard(f"git commit -m x {paths}"), "staging", "a path after the commit flags")
+
+    def test_glob_in_front_of_a_bash_redirect_is_denied(self):
+        self.stage("parser.py", "x = 1\n")
+
+        for paths in ["*> log", "*>log", "-- *>log"]:
+            with self.subTest(paths=paths):
+                self.assert_denied(self.guard(f"git commit -m x {paths}"), "staging", "a path after the commit flags")
+
+    def test_quoted_redirect_sign_is_message_text(self):
+        self.set_knobs(dashes="off")
+        self.stage("parser.py", "x = 1\n")
+
+        self.assertIsNone(self.guard('git commit -m "> parser" 2>&1'))
+        self.assert_denied(self.guard(f'git commit -m "> parser {DASH} now" 2>&1'), "message")
+        self.assert_denied(self.guard('git commit -m ">" a.py'), "staging")
+
+    def test_heredoc_message_next_to_a_redirect_is_read(self):
+        self.set_knobs(trailers="off")
+        self.stage("parser.py", "x = 1\n")
+
+        for opener in ["<<'EOF' 2>&1", "> log <<'EOF'"]:
+            with self.subTest(opener=opener):
+                self.assertIsNone(self.guard(f"git commit -F - {opener}\nAdd parser\nEOF"))
+                self.assert_denied(self.guard(f"git commit -F - {opener}\nAdd parser\n\n{TRAILER}\nEOF"), "trailer")
+
     def test_default_never_stage_path_is_denied(self):
         self.stage(".env", "TOKEN=1\n")
 
