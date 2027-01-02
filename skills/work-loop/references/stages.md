@@ -42,7 +42,7 @@ SKILL.md picks the workflow by the size of the commit, or by the largest commit 
 
 ## State check
 
-`state.sh` fetches and prints the branch, the tree, a missing upstream and how far the branch is behind its base. Then it lists open PRs and issues from everyone that match the words, the user's own PRs and the CI checks of the current branch's PR. Exit code 2 means `gh` is signed out or missing, 3 means the remote isn't on GitHub.
+`state.sh` fetches and prints the branch, the tree, a missing upstream and how far the branch is behind its base. It also lists every other local branch that isn't merged into the base and is behind it. A squash-merged branch is in that list too. Delete a branch whose work is already merged, as the `cleanup` knob says, and rebase the others by the rules under [Push and after the PR](#push-and-after-the-pr). Then it lists open PRs and issues from everyone that match the words, the user's own PRs and the CI checks of the current branch's PR. Exit code 2 means `gh` is signed out or missing, 3 means the remote isn't on GitHub.
 
 ## Research
 
@@ -60,18 +60,18 @@ SKILL.md lists what `autonomy: auto` skips, under Gates and under Permissions. T
 - A design fork, an unreadable failure or a reserved decision stops only that item. Write it in the plan file for the user and go on with independent work. A public API break counts as a design fork.
 - Rebasing your own unpushed commits onto a branch a maintainer updated is fine, since the push stays a fast-forward.
 - When signing needs a passphrase and the user is away, commit nothing more and report it.
-- Watch CI for up to 30 minutes. When you're subscribed to the PR, also schedule 1 check-in at 30 minutes, in case no event comes. Otherwise run `gh pr checks <N> --watch` in the background with a timeout of 30 minutes. Report what is still pending then as pending.
+- Follow CI for up to 30 minutes with the steps under [Push and after the PR](#push-and-after-the-pr). Also schedule 1 check-in at 30 minutes, in case no event comes. When only the user can make the subscription work, queue that question for the report and rely on the check-in. A watch, when there is no way to subscribe at all, replaces the check-in and gets a timeout of 30 minutes. Report what is still pending then as pending.
 - End the stretch with one report: the PR plan, what was done and pushed, what waits and why, then one question tool call with every queued decision.
 - The stretch is the task or the list the user named with `auto on`, plus the branches that work creates. A hook ends it at a resumed session and at the first prompt whose folder is in another repo. The hook can't see work in another repo through `git -C` or absolute paths, a branch you didn't create or a new task. Each of those ends the stretch too: say `auto ended` and gate again.
 
 ## Push and after the PR
 
 - At `trailers: off`, `git log --format=%B <base>..HEAD | grep -ci co-authored-by` must print `0` before a push.
-- Right after opening a PR, subscribe to its activity as a step of its own when the session has a tool for that, like `subscribe_pr_activity`. Load the tool first when it isn't loaded yet. CI results, reviews and the merge then wake the session. Without such a tool, start `gh pr checks <N> --watch` in the background right away, or schedule 1 check-in for the time CI should be done. Never poll in a loop. Unsubscribe after the merge.
+- Right after opening a PR, subscribe to its activity as a step of its own with a tool like `subscribe_pr_activity`. Load the tool first when it isn't loaded yet. CI results, reviews and the merge then wake the session. When subscribing needs a step you can do, like connecting the repo to the session with a tool like `add_repo`, do that first. When it needs the user, like a new sign-in to the server of the tool, ask and don't watch meanwhile. Only when there is no way at all, start 1 `gh pr checks <N> --watch` in the background or schedule 1 check-in for the time CI should be done. Never poll a PR in a loop. Unsubscribe after the merge.
 - After every merge in a repo the user owns, rebase their other open branches onto the updated default branch, also when nothing conflicts. Bring it up yourself. Rebase unpushed branches right away. Pushed ones need a force push, so ask 1 `Go?` for all of them before you rebase. At `autonomy: auto`, queue the whole rebase of the pushed ones for the report.
 - In someone else's repo, like for a PR from a fork, rebase only the PR the user points at or one that conflicts. A force push there reruns CI and can dismiss approvals.
 - Don't rewrite someone else's branch or commits a maintainer pushed unless the user asks.
-- Rebase locally with `git rebase <default branch>`, so every commit gets signed again. A branch stacked on the merged one takes `git rebase --onto <default branch> <old tip of the merged branch>`, because a squash or rebase merge gave those commits new hashes. Count the signed commits before and after (step 6 of [reflow.md](reflow.md#fold)). Push with `--force-with-lease` only when none is missing.
+- Rebase locally with `git rebase <default branch>`, so every commit gets signed again. A branch stacked on the merged one takes `git rebase --onto <default branch> <old tip of the merged branch>`, because a squash or rebase merge gave those commits new hashes. Count the signed commits before and after (step 6 of [reflow.md](reflow.md#fold)). Then push with `--force-with-lease` as its own command, only when none is missing.
 - In a repo with signed commits, never rebase through GitHub, neither to update a branch nor to merge it, because GitHub drops the signatures. A squash merge drops them too, so say that when the user picks one.
 - Re-requesting a review through the API often fails on repos the user doesn't own. Give the PR link and the click: Reviewers, the ↻ button next to the reviewer's name.
 
@@ -84,7 +84,7 @@ SKILL.md lists what `autonomy: auto` skips, under Gates and under Permissions. T
 ## Running tests and builds
 
 - The log file of a run goes in the scratchpad. It takes the place of a pipe through `grep` too: `cargo test --offline > "$SP/test-<what>.log" 2>&1; echo "exit $?"`.
-- The foreground limit is 10 minutes in Claude Code. Set a timeout that fits the run. Start a longer run in the background, then go on with other work or end the turn, because its end wakes the session. The only `sleep` that's fine is a short pause before you check a server that just started.
+- The foreground limit is 10 minutes in Claude Code. Set a timeout that fits the run. Start a longer run in the background, then go on with other work or end the turn, because its end wakes the session. The only `sleep` that's fine is a short pause, 30 seconds at most, before you check a server that just started. To wait for something that isn't a command of yours, run a loop in the background that checks for it.
 - Never edit or build a project while its run is in flight.
 - Never rerun the full suite after a narrow fix that the narrow run already verified. Never retry a long command unchanged. Change something or report.
 - Reuse finished artifacts and measurements instead of rebuilding them.

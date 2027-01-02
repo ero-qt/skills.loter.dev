@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Prints the live state a task starts from: the fetch, the branch and tree,
-# how far the branch is from its base, open PRs and issues from everyone that
-# match the given search phrases, the PRs of the signed-in user and the CI
-# checks of the current branch's PR.
+# how far the branch is from its base, the other local branches that aren't
+# merged into the base and are behind it, open PRs and issues from everyone
+# that match the given search phrases, the PRs of the signed-in user and the
+# CI checks of the current branch's PR.
 #
 # Exit codes: 0 everything checked, 2 gh signed out or missing, 3 the remote
 # isn't on GitHub.
@@ -45,6 +46,15 @@ done
 if [ -n "$base" ]; then
     read -r behind ahead <<< "$(git rev-list --left-right --count "$base"...HEAD)"
     echo "base $base: $behind behind, $ahead ahead"
+
+    current=$(git symbolic-ref --quiet HEAD)
+    git for-each-ref --no-merged="$base" --format='%(refname)' refs/heads | while read -r ref; do
+        [ "$ref" != "$current" ] || continue
+        read -r behind ahead <<< "$(git rev-list --left-right --count "$base...$ref")"
+        if [ "$behind" -gt 0 ]; then
+            echo "branch ${ref#refs/heads/}: $behind behind, $ahead ahead"
+        fi
+    done
 fi
 
 if [ "$host" != "github.com" ]; then

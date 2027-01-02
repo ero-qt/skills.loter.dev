@@ -81,8 +81,8 @@ class KnobsCase(unittest.TestCase):
         self.assertEqual(output["hookEventName"], "UserPromptSubmit")
         return output["additionalContext"]
 
-    def session(self, source="startup"):
-        event = {"hook_event_name": "SessionStart", "session_id": "one", "cwd": self.repo, "source": source}
+    def session(self, source="startup", cwd=None):
+        event = {"hook_event_name": "SessionStart", "session_id": "one", "cwd": cwd or self.repo, "source": source}
         result = self.run_script("session", stdin=json.dumps(event))
         self.assertEqual(result.returncode, 0, result.stderr)
         output = json.loads(result.stdout)["hookSpecificOutput"]
@@ -99,6 +99,19 @@ class KnobsCase(unittest.TestCase):
 
     def user_file(self):
         return os.path.join(self.data, "knobs.json")
+
+    def write_house_brief(self):
+        os.makedirs(os.path.join(self.repo, ".git", "work-loop"), exist_ok=True)
+        with open(os.path.join(self.repo, ".git", "work-loop", "house.md"), "w", encoding="utf-8") as file:
+            file.write("- Tabs.\n")
+
+    def add_worktree(self):
+        git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "Start"], cwd=self.repo, env=self.env, check=True)
+        worktree = os.path.join(tempfile.mkdtemp(), "side")
+        self.addCleanup(shutil.rmtree, os.path.dirname(worktree), True)
+        subprocess.run(git + ["worktree", "add", "-q", worktree], cwd=self.repo, env=self.env, check=True)
+        return worktree
 
     def read_json(self, path):
         with open(path, encoding="utf-8") as file:
@@ -320,11 +333,7 @@ class Knobs(KnobsCase):
 
     # A worktree belongs to the repo of its main checkout. The stretch goes on there.
     def test_auto_stays_in_a_worktree_of_the_same_repo(self):
-        git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
-        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "Start"], cwd=self.repo, env=self.env, check=True)
-        worktree = os.path.join(tempfile.mkdtemp(), "side")
-        self.addCleanup(shutil.rmtree, os.path.dirname(worktree), True)
-        subprocess.run(git + ["worktree", "add", "-q", worktree], cwd=self.repo, env=self.env, check=True)
+        worktree = self.add_worktree()
         self.prompt("auto on")
 
         self.assertIn("auto", self.show("--session", "one", cwd=worktree))
@@ -451,20 +460,18 @@ class TerseReminder(KnobsCase):
     def test_session_start_with_terse_off_only_gives_the_knobs(self):
         self.prompt("normal replies")
 
-        self.assertEqual(self.session(), "knobs: terse off, gated")
+        self.assertEqual(self.session(cwd=self.outside), "knobs: terse off, gated")
 
     def test_session_start_shows_a_style_knob_only_once_it_is_saved(self):
-        self.assertTrue(self.session().endswith("knobs: terse full, gated"))
+        self.assertTrue(self.session(cwd=self.outside).endswith("knobs: terse full, gated"))
 
         self.run_script("set", "dashes", "off", "--user")
 
-        self.assertTrue(self.session().endswith("knobs: terse full, gated, dashes off"))
+        self.assertTrue(self.session(cwd=self.outside).endswith("knobs: terse full, gated, dashes off"))
 
     # After a compaction the skills come back in order, then the house brief and the last ledger record.
     def test_compaction_names_the_reload_order_house_brief_and_last_record(self):
-        os.makedirs(os.path.join(self.repo, ".git", "work-loop"), exist_ok=True)
-        with open(os.path.join(self.repo, ".git", "work-loop", "house.md"), "w", encoding="utf-8") as file:
-            file.write("- Tabs.\n")
+        self.write_house_brief()
         subprocess.run([NODE, LEDGER, "add", "build", "parser test fails"], cwd=self.repo, env=self.env, check=True,
                        capture_output=True)
         text = self.session("compact")
@@ -472,6 +479,13 @@ class TerseReminder(KnobsCase):
         self.assertIn("reload: terse-replies, repo-writing, code-comments, work-loop", text)
         self.assertIn("house.md", text)
         self.assertIn("build: parser test fails", text)
+
+    def test_cycle_is_reloaded_after_a_compaction(self):
+        cycle = os.path.join(SKILLS, "work-loop", "references", "cycle.md")
+
+        self.assertTrue(os.path.isfile(cycle))
+        self.assertIn(f"reload: terse-replies, repo-writing, code-comments, work-loop, then read {cycle}",
+                      self.session("compact").splitlines())
 
     # The record may be from a commit finished long ago, so the line starts with the commit it belongs to.
     def test_compaction_names_the_commit_of_the_last_record(self):
@@ -482,17 +496,36 @@ class TerseReminder(KnobsCase):
 
         self.assertRegex(self.session("compact"), r"(?m)^ledger: [0-9a-f]{7} build: parser test fails$")
 
-    def test_compaction_without_house_brief_or_ledger_only_names_the_reload_order(self):
+    # The reload line above it already has the path of cycle.md.
+    def test_compaction_without_house_brief_or_ledger_names_the_reload_order_and_the_setup(self):
         text = self.session("compact")
 
         self.assertIn("reload: terse-replies, repo-writing, code-comments, work-loop", text)
-        self.assertNotIn("house", text)
+        self.assertIn('house brief: none yet, read "Setup" in cycle.md before any work on the repo', text)
         self.assertNotIn("ledger", text)
 
+    def test_repo_without_a_house_brief_gets_the_setup_line(self):
+        cycle = os.path.join(SKILLS, "work-loop", "references", "cycle.md")
+        for source in ("startup", "resume", "clear", "fork"):
+            with self.subTest(source=source):
+                self.assertIn(f'house brief: none yet, read "Setup" in {cycle} before any work on the repo '
+                              "(a plain question doesn't need it)", self.session(source).splitlines())
+
+    def test_repo_with_a_house_brief_gets_no_setup_line(self):
+        self.write_house_brief()
+        worktree = self.add_worktree()
+        for cwd in (self.repo, worktree):
+            for source in ("startup", "resume", "clear", "compact", "fork"):
+                with self.subTest(cwd=cwd, source=source):
+                    self.assertNotIn("Setup", self.session(source, cwd=cwd))
+
+    def test_folder_outside_a_repo_gets_no_setup_line(self):
+        for source in ("startup", "compact"):
+            with self.subTest(source=source):
+                self.assertNotIn("house brief", self.session(source, cwd=self.outside))
+
     def test_resume_and_fork_give_the_house_brief_without_the_reload_order(self):
-        os.makedirs(os.path.join(self.repo, ".git", "work-loop"), exist_ok=True)
-        with open(os.path.join(self.repo, ".git", "work-loop", "house.md"), "w", encoding="utf-8") as file:
-            file.write("- Tabs.\n")
+        self.write_house_brief()
         for source in ("resume", "fork"):
             with self.subTest(source=source):
                 text = self.session(source)
@@ -669,11 +702,26 @@ class PluginHooks(unittest.TestCase):
         hooks = PLUGIN["hooks"]
         root = os.path.dirname(SKILLS)
 
-        self.assertEqual(sorted(hooks), ["PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"])
+        self.assertEqual(sorted(hooks), ["PostToolUse", "PostToolUseFailure", "PreToolUse", "SessionStart", "Stop",
+                                         "UserPromptSubmit"])
         # knobs.js reads the source itself, so a matcher would only drop sources like `fork`.
         self.assertNotIn("matcher", hooks["SessionStart"][0])
-        self.assertEqual([(group["matcher"], hook["if"]) for group in hooks["PreToolUse"] for hook in group["hooks"]],
-                         [("Bash", "Bash(git *)"), ("PowerShell", "PowerShell(git *)")])
+        self.assertEqual([(group["matcher"], hook.get("if"), hook["command"].rsplit("/", 1)[1].replace('"', ""))
+                          for group in hooks["PreToolUse"] for hook in group["hooks"]],
+                         [("Bash", "Bash(git *)", "commit-guard.js"),
+                          # Without Monitor in the matcher, a Monitor command comes in as a foreground Bash call.
+                          ("Bash|Monitor", "Bash(sleep *)", "command-guard.js wait"),
+                          # Without a space before the `*`, the pattern matches `gh.exe` too.
+                          ("Bash|Monitor", "Bash(gh*)", "command-guard.js rebase"),
+                          # `Bash(git push*)` doesn't match `git -C <folder> push`.
+                          ("Bash|Monitor", "Bash(git *)", "command-guard.js push"),
+                          ("PowerShell", "PowerShell(git *)", "commit-guard.js"),
+                          ("PowerShell", None, "command-guard.js")])
+        self.assertEqual([(group["matcher"], hook.get("if"), hook["command"].rsplit("/", 1)[1].replace('"', ""))
+                          for group in hooks["PostToolUse"] for hook in group["hooks"]],
+                         [("Bash", "Bash(gh*)", "command-guard.js subscribe"),
+                          ("PowerShell", "PowerShell(gh*)", "command-guard.js subscribe")])
+        self.assertEqual(hooks["PostToolUseFailure"], hooks["PostToolUse"])
         for event, groups in hooks.items():
             for group in groups:
                 for hook in group["hooks"]:

@@ -5,29 +5,16 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 # `python -m unittest tests.test_commit_guard` from the repo root doesn't put this folder on the path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from guard_case import NODE, SCRIPTS, RepoGuardCase
 from test_commit_workflows import polished, proof, run
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills", "work-loop", "scripts"))
-GUARD = os.path.join(SCRIPTS, "commit-guard.js")
 LEDGER = os.path.join(SCRIPTS, "ledger.js")
-NODE = shutil.which("node") or "node"
-
-# Keeps the tests away from the machine's git config.
-GIT_ENV = {
-    "GIT_CONFIG_GLOBAL": os.devnull,
-    "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_AUTHOR_NAME": "Test",
-    "GIT_AUTHOR_EMAIL": "test@example.com",
-    "GIT_COMMITTER_NAME": "Test",
-    "GIT_COMMITTER_EMAIL": "test@example.com",
-}
 
 CO_AUTHOR = "Co-Authored-By: Someone <someone@example.com>"
 TRAILER = "Generated with [Claude Code](https://claude.com/claude-code)"
@@ -36,23 +23,14 @@ DASH = "—"
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")
-class CommitGuard(unittest.TestCase):
+class CommitGuard(RepoGuardCase):
+    guard_script = "commit-guard.js"
+
     def setUp(self):
-        self.repo = tempfile.mkdtemp()
-        self.data = tempfile.mkdtemp()
-        self.env = dict(os.environ, CLAUDE_PLUGIN_DATA=self.data, LOTER_DATA="", **GIT_ENV)
-        self.git("init", "-q", "-b", "main")
+        super().setUp()
         self.write("README.md", "# Demo\n")
         self.git("add", "README.md")
         self.git("commit", "-q", "-m", "Add readme")
-
-    def tearDown(self):
-        shutil.rmtree(self.repo, ignore_errors=True)
-        shutil.rmtree(self.data, ignore_errors=True)
-
-    def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True,
-                              encoding="utf-8").stdout
 
     def write(self, name, text):
         path = os.path.join(self.repo, name)
@@ -74,32 +52,8 @@ class CommitGuard(unittest.TestCase):
         with open(os.path.join(folder, "knobs.json"), "w", encoding="utf-8") as file:
             json.dump(knobs, file)
 
-    def guard(self, command='git commit -m "Add parser"', tool="Bash", cwd=None, raw=None):
-        event = {"hook_event_name": "PreToolUse", "cwd": cwd or self.repo, "tool_name": tool,
-                 "tool_input": {"command": command}}
-        result = subprocess.run([NODE, GUARD], input=raw if raw is not None else json.dumps(event),
-                                capture_output=True, encoding="utf-8", env=self.env)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)["hookSpecificOutput"] if result.stdout.strip() else None
-
-    def assert_warned(self, output, *words):
-        self.assertIsNotNone(output, "the commit went through without a warning")
-        self.assertNotIn("permissionDecision", output)
-        for word in words:
-            self.assertIn(word, output["additionalContext"])
-
-    def assert_denied(self, output, *words):
-        self.assertIsNotNone(output, "the commit went through")
-        self.assertEqual(output["permissionDecision"], "deny")
-        for word in words:
-            self.assertIn(word, output["permissionDecisionReason"])
-
-    def slips(self):
-        path = os.path.join(self.data, "slips.jsonl")
-        if not os.path.exists(path):
-            return []
-        with open(path, encoding="utf-8") as file:
-            return [json.loads(line) for line in file if line.strip()]
+    def guard(self, command='git commit -m "Add parser"', **options):
+        return super().guard(command, **options)
 
     # A clean commit gets no output and goes through the normal permission prompt.
     def test_clean_commit_passes(self):
@@ -143,6 +97,12 @@ class CommitGuard(unittest.TestCase):
         self.stage("parser.py", "x = 1\n")
         command = f"git commit -F - <<'EOF'\nAdd parser\n\n{TRAILER}\nEOF"
 
+        self.assert_denied(self.guard(command), "trailer")
+
+    def test_trailer_in_a_heredoc_with_an_escaped_delimiter_is_denied(self):
+        self.set_knobs(trailers="off")
+
+        command = f"git commit -F - <<\\EOF\nAdd parser\n\n{TRAILER}\nEOF"
         self.assert_denied(self.guard(command), "trailer")
 
     def test_trailer_in_a_message_file_is_denied(self):
@@ -729,6 +689,16 @@ class CommitGuard(unittest.TestCase):
         self.assert_denied(self.guard(f'git -C "{self.repo}" commit -m "Add env"', cwd=elsewhere), ".env")
         self.assert_denied(self.guard(f'cd "{self.repo}" && git commit -m "Add env"', cwd=elsewhere), ".env")
 
+    def test_cd_in_a_subshell_does_not_change_the_checked_repo(self):
+        self.stage(".env", "TOKEN=1\n")
+
+        for command in [f'(cd "{self.data}" && ls); git commit -m "Add env"',
+                        f'x=$(ls; cd "{self.data}"); git commit -m "Add env"',
+                        'x=$(ls; git commit -m "Add env")']:
+            with self.subTest(command=command):
+                self.assert_denied(self.guard(command), ".env")
+        self.assertIsNone(self.guard(f'(cd "{self.repo}" && ls); git commit -m "Add env"', cwd=self.data))
+
     def test_powershell_commit_is_checked(self):
         self.stage(".env", "TOKEN=1\n")
 
@@ -804,7 +774,8 @@ class CommitGuard(unittest.TestCase):
         self.set_knobs(dashes="off")
         skills = os.path.dirname(os.path.dirname(SCRIPTS))
         copy = os.path.join(self.data, "skills", "work-loop", "scripts")
-        for skill, name in [("work-loop", "commit-guard.js"), ("work-loop", "ledger.js"), ("work-ethic", "knobs.js"),
+        for skill, name in [("work-loop", "commit-guard.js"), ("work-loop", "command-hook.js"),
+                            ("work-loop", "ledger.js"), ("work-ethic", "knobs.js"),
                             ("terse-replies", "terse-reminder.js")]:
             folder = os.path.join(self.data, "skills", skill, "scripts")
             os.makedirs(folder, exist_ok=True)

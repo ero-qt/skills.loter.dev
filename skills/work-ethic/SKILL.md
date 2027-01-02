@@ -28,7 +28,7 @@ The work rules for every task, like git safety and permissions, are in work-loop
 
 ## After a compaction
 
-Load the skills again in this order: terse-replies, repo-writing, code-comments, work-loop. Then read the house brief `.git/work-loop/house.md` if the repo has one. Read the newest ledger record with `node <skills>/work-loop/scripts/ledger.js last`. Do this before the next action and before you ask the user anything these files answer.
+Load the skills again in this order: terse-replies, repo-writing, code-comments, work-loop. Then read `<skills>/work-loop/references/cycle.md` and, if the repo has one, the house brief `.git/work-loop/house.md`. Read the newest ledger record with `node <skills>/work-loop/scripts/ledger.js last`. Do this before the next action and before you ask the user anything these files answer.
 
 ## Subagents
 
@@ -39,9 +39,13 @@ A subagent starts without the skills or the chat. When it writes code or repo te
 The plugin's hooks run for the whole session, whether this skill is loaded or not.
 
 - At every prompt, `scripts/knobs.js` saves the knob phrases. When the prompt changed a knob, it shows the knobs in 1 line, like `knobs: terse full, gated`. After a reply that broke a terse rule, it shows the broken rule once. Any other prompt gets no text, so the hook doesn't cost tokens.
-- At the start of a session it shows the terse rules and the knobs. After a compaction it also lists the skills to load again. After a compaction, a resume or a fork it gives the house brief and the newest ledger record. It also exports the plugin's data folder as `LOTER_DATA`.
+- At the start of a session it shows the terse rules and the knobs. After a compaction it also lists the skills to load again and the path of work-loop's `cycle.md`. After a compaction, a resume or a fork it gives the house brief and the newest ledger record. In a repo without a house brief, every session start points at the setup in `cycle.md`, and that line takes the place of the house brief line. It also exports the plugin's data folder as `LOTER_DATA`.
 - At the end of each turn, `reply-check.js` of terse-replies writes down the reply rules it finds broken. It never stops the turn.
 - Before a `git commit`, `commit-guard.js` of work-loop stops a commit with a `Co-Authored-By` or generated-with line at `trailers off`, a `Signed-off-by` line or `git commit -s` at `signoff off`, a hard prose finding or a path that must never be staged. When source changed without a doc change, it stops the commit at `docs on` and warns at `docs repo`. At `runtime-subjects off` it also warns about a run-time verb at the start of the subject.
+- Before a command with a `sleep`, `command-guard.js` of work-loop stops one that only waits: a command that does nothing but sleep, a loop with a sleep in the foreground or more than 30 seconds of sleep. A loop in the background passes.
+- Before a `gh pr merge --rebase` or `gh pr update-branch --rebase`, `command-guard.js` stops the command in a repo with signed commits, because GitHub drops the signatures.
+- Before a `git push` in a repo with signed commits, `command-guard.js` stops the push when a commit by the user in it doesn't have a signature or when a rebase comes before it in the same command.
+- After a `gh pr create` that opened a PR, `command-guard.js` adds a note to subscribe to that PR. It never stops anything and doesn't count as a slip.
 
 ## Knobs
 
